@@ -1,6 +1,6 @@
 import * as React from "react";
-import { Popover, PopoverContent, PopoverTrigger, Calendar } from "@beeads/ui";
-import { ptBR } from "date-fns/locale";
+import { Popover, PopoverContent, PopoverTrigger } from "@beeads/ui";
+import { Calendar } from "@/components/ui/calendar";
 
 function ymdToDate(ymd: string | null | undefined): Date | undefined {
   if (!ymd) return undefined;
@@ -65,7 +65,6 @@ export function DatePickerPopover({
       >
         <Calendar
           mode="single"
-          locale={ptBR}
           selected={selected}
           defaultMonth={selected ?? minDate ?? new Date()}
           disabled={disabledMatcher}
@@ -74,6 +73,7 @@ export function DatePickerPopover({
             onSelect(dateToYmd(date));
             setOpen(false);
           }}
+          autoFocus
         />
       </PopoverContent>
     </Popover>

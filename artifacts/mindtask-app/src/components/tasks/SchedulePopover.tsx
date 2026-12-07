@@ -4,8 +4,8 @@
 // com os atalhos "hoje" e "amanhã". Cada escolha dispara o callback na hora
 // (autosave); o popover fica aberto até clique fora ou Esc.
 import * as React from "react";
-import { Popover, PopoverContent, PopoverTrigger, Calendar } from "@beeads/ui";
-import { ptBR } from "date-fns/locale";
+import { Popover, PopoverContent, PopoverTrigger } from "@beeads/ui";
+import { Calendar } from "@/components/ui/calendar";
 import { ScheduleModeDropdown, ScheduleModeOptionList } from "@/components/tasks/ScheduleModeDropdown";
 import type { ScheduleModeValue } from "@/lib/scheduleMode";
 
@@ -54,21 +54,15 @@ function CalendarBlock({ label, calendar, value, min, max, onSelect }: CalendarB
   return (
     <div data-calendar={calendar} className="flex flex-col items-center gap-1">
       {label && <span className="text-[11px] text-muted-foreground lowercase">{label}</span>}
-      {/* `relative`: as setas de mês do Calendar são `absolute` e, sem isto, os
-          dois calendários de "entre" ancoram no popover e se sobrepõem. O
-          padding lateral dá espaço pras setas não cobrirem dom/sab. */}
-      <div className="relative px-7">
-        <Calendar
-          mode="single"
-          locale={ptBR}
-          selected={selected}
-          defaultMonth={selected ?? minDate ?? new Date()}
-          disabled={disabled}
-          onSelect={(date) => {
-            if (date) onSelect(dateToYmd(date));
-          }}
-        />
-      </div>
+      <Calendar
+        mode="single"
+        selected={selected}
+        defaultMonth={selected ?? minDate ?? new Date()}
+        disabled={disabled}
+        onSelect={(date) => {
+          if (date) onSelect(dateToYmd(date));
+        }}
+      />
       <div className="flex items-center gap-1">
         <button
           type="button"

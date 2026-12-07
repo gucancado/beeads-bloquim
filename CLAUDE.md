@@ -437,6 +437,9 @@ Desde 2026-10-28 o painel embute também a aba de tarefas e o canvas do plano (b
 - Regras: prefixo de rota **só** por `workspaceRouteBase(workspaceId, location)` (nunca literal `/workspaces/...` — tiraria o iframe do embed e renderizaria o app inteiro com sidebar); entre telas (lista ↔ canvas) **só** por mensagem ao pai; dentro do embed todo `navigate` é `{ replace: true }` (o iframe não empilha histórico no painel).
 - Guarda: `components/tasks/embedLinks.test.ts` varre os arquivos que rodam sob `/embed/*` e falha com prefixo literal. Arquivo novo que renderize dentro do embed entra na lista `FILES`.
 
+### Seletor de data
+Padrão único, igual ao filtro de período do painel: `components/ui/date-picker-popover.tsx`, ou `components/ui/calendar.tsx` quando o popover é próprio (`SchedulePopover`). Não usar `<input type="date">` nem o `Calendar` do `@beeads/ui` direto: o `index.css` redefine `primary`/`accent` e muda as cores de hoje e do dia escolhido.
+
 ### Sincronização Visual
 Ao atualizar `task.status`, o `taskVisualSyncService` atualiza automaticamente `card.statusVisual`. Cores: pending=azul, in_progress=âmbar, completed=esmeralda, overdue=vermelho, blocked=cinza, draft=slate.
 

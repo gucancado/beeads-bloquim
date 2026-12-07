@@ -245,11 +245,11 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0
       '@beeads/tokens':
-        specifier: ^0.5.0
-        version: 0.5.0(tailwindcss@4.2.2)
+        specifier: ^0.5.1
+        version: 0.5.1(tailwindcss@4.2.2)
       '@beeads/ui':
-        specifier: ^0.7.0
-        version: 0.7.0(@date-fns/tz@1.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2)
+        specifier: ^0.7.2
+        version: 0.7.2(@date-fns/tz@1.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2)
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
@@ -1013,11 +1013,11 @@ packages:
     peerDependencies:
       next: '>=14'
 
-  '@beeads/tokens@0.5.0':
-    resolution: {integrity: sha512-rX2k9H0531x+Tx9LE6eT/o9tMYCzG3rQ+OtSavUiZU3KJsAiNMx/q/69OIsoa5LzVVUSIKTWUgIntAXxprJUXA==}
+  '@beeads/tokens@0.5.1':
+    resolution: {integrity: sha512-HqpSTQl4WsapYFAXxgsoPbMHsbjv2H0xLVDfe0eUXQ5ssGkfWaPCGkIi18s6zTu3Sq/Ssh/Hl5VLVREbAZSAeg==}
 
-  '@beeads/ui@0.7.0':
-    resolution: {integrity: sha512-7ajah6zVCBRnbLKEVuBcwhOTS1JY5ED69aoO65DfgX4wPp6ZKlaoKPmH6dzurxnw1bjnBiAw9tt7/34F+SI8hw==}
+  '@beeads/ui@0.7.2':
+    resolution: {integrity: sha512-bWgxhEY2WDCs6itMx0IZAk8IMH1samrWgNsTHCptApFPDePU1j5k93dx83UTpljkxMT0SvTxbdHV0ucYbTInSg==}
     peerDependencies:
       react: '>=18'
       react-dom: '>=18'
@@ -1374,6 +1374,7 @@ packages:
   '@opentelemetry/sdk-trace-base@2.7.1':
     resolution: {integrity: sha512-NAYIlsF8MPUsKqJMiDQJTMPOmlbawC1Iz/omMLygZ1C9am8fTKYjTaI+OZM+WTY3t3Glo0wnOg/6/pac6RGPPw==}
     engines: {node: ^18.19.0 || >=20.6.0}
+    deprecated: Use @opentelemetry/sdk-trace package
     peerDependencies:
       '@opentelemetry/api': '>=1.3.0 <1.10.0'
 
@@ -2369,6 +2370,9 @@ packages:
   '@smithy/smithy-client@4.12.13':
     resolution: {integrity: sha512-y/Pcj1V9+qG98gyu1gvftHB7rDpdh+7kIBIggs55yGm3JdtBV8GT8IFF3a1qxZ79QnaJHX9GXzvBG6tAd+czJA==}
     engines: {node: '>=18.0.0'}
+    deprecated: |-
+      Deprecated due to a bug in custom logger data redaction. Upgrade to the latest version. If you used a custom logger with
+        this version, review your logs and rotate any credentials or other secrets. See https://github.com/aws/aws-sdk-js-v3/issues/8393.
 
   '@smithy/types@4.14.1':
     resolution: {integrity: sha512-59b5HtSVrVR/eYNei3BUj3DCPKD/G7EtDDe7OEJE7i7FtQFugYo6MxbotS8mVJkLNVf8gYaAlEBwwtJ9HzhWSg==}
@@ -5488,16 +5492,16 @@ snapshots:
 
   '@beeads/fonts@0.2.0': {}
 
-  '@beeads/tokens@0.5.0(tailwindcss@4.2.2)':
+  '@beeads/tokens@0.5.1(tailwindcss@4.2.2)':
     dependencies:
       tailwindcss-animate: 1.0.7(tailwindcss@4.2.2)
     transitivePeerDependencies:
       - tailwindcss
 
-  '@beeads/ui@0.7.0(@date-fns/tz@1.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2)':
+  '@beeads/ui@0.7.2(@date-fns/tz@1.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(tailwindcss@4.2.2)':
     dependencies:
       '@base-ui/react': 1.5.0(@date-fns/tz@1.4.1)(@types/react@19.2.14)(date-fns@4.3.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
-      '@beeads/tokens': 0.5.0(tailwindcss@4.2.2)
+      '@beeads/tokens': 0.5.1(tailwindcss@4.2.2)
       '@radix-ui/react-slot': 1.2.4(@types/react@19.2.14)(react@19.2.5)
       class-variance-authority: 0.7.1
       clsx: 2.1.1
