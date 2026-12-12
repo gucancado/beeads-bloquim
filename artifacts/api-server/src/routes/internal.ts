@@ -127,6 +127,33 @@ internalRouter.get("/workspaces", async (req, res) => {
   res.json({ workspaces: rows });
 });
 
+/**
+ * GET /api/internal/users?ids=<uuid>,<uuid>,...
+ *
+ * Server-to-server: WhatsApp do PERFIL de cada usuário (o campo que o próprio
+ * usuário edita no perfil). O painel usa para o relatório semanal: o telefone
+ * pertence ao usuário, e o painel só o exibe. Ids malformados são ignorados;
+ * teto de 200 por chamada.
+ *
+ * 200: { users: [{ id, name, whatsapp }] }
+ */
+internalRouter.get("/users", async (req, res) => {
+  const ids = String(req.query.ids ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => /^[0-9a-f-]{36}$/i.test(s))
+    .slice(0, 200);
+  if (ids.length === 0) {
+    res.json({ users: [] });
+    return;
+  }
+  const rows = await db
+    .select({ id: users.id, name: users.name, whatsapp: users.whatsapp })
+    .from(users)
+    .where(inArray(users.id, ids));
+  res.json({ users: rows });
+});
+
 const TASKS_CAP = 100;
 
 /**
