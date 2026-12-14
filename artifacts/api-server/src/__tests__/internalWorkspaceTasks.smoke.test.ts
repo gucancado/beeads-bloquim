@@ -25,7 +25,12 @@ describe("GET /api/internal/workspaces/:id/tasks", () => {
       if (r.status !== 201) throw new Error(`task creation failed: ${r.status}`);
       return r.body.id as string;
     };
-    await mk("aberta");
+    // POST cria a tarefa como rascunho, e a rota deixa rascunhos fora de `open`
+    // (são privados do autor). Promove para pending, como os outros smokes.
+    const open = await mk("aberta");
+    const promote = await agent.patch(`/api/workspaces/${workspaceId}/tasks/${open}/status`).send({ status: "pending" });
+    if (promote.status >= 400) throw new Error(`promote failed: ${promote.status}`);
+    await mk("rascunho");
     const done = await mk("feita");
     await agent.patch(`/api/workspaces/${workspaceId}/tasks/${done}/status`).send({ status: "completed" });
   });
@@ -42,6 +47,7 @@ describe("GET /api/internal/workspaces/:id/tasks", () => {
   it("separa abertas e concluídas desde a data", async () => {
     const res = await makeAgent().get(url("2000-01-01T00:00:00Z")).set("x-internal-secret", VALID_TOKEN);
     expect(res.status).toBe(200);
+    // "rascunho" fica fora: rascunho é privado do autor.
     expect(res.body.open.map((t: { title: string }) => t.title)).toEqual(["aberta"]);
     expect(res.body.completed.map((t: { title: string }) => t.title)).toEqual(["feita"]);
   });
