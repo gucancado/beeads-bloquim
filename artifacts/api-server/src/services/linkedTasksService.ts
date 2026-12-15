@@ -399,8 +399,10 @@ export async function createUnfolding(
     await db.insert(cards).values({
       mapId: parent.mapId,
       title: created.title,
-      positionX: (parentCard?.positionX ?? 0) + 350,
-      positionY: (parentCard?.positionY ?? 0) - 150,
+      // Abaixo da original: à direita ficam o próximo passo do plano e os
+      // cards de aprovação (+350, +150), e o desdobramento não tem seta.
+      positionX: parentCard?.positionX ?? 0,
+      positionY: (parentCard?.positionY ?? 0) + 300,
       taskId: created.id,
       statusVisual: toVisualStatus(created.status, !!created.overdue),
     });

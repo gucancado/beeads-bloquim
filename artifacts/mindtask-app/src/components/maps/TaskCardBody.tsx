@@ -605,7 +605,8 @@ export default function TaskCardBody({
                 onDoubleClick={(e) => e.stopPropagation()}
               >
                 <Calendar className="w-3 h-3 flex-shrink-0" />
-                <span>sem prazo</span>
+                {/* "ativação + dias" ainda sem prazo: ele nasce quando a tarefa fica pronta para fazer. */}
+                <span>{currentScheduleMode === "ativacao" ? "prazo na ativação" : "sem prazo"}</span>
               </button>
             )}
             {hasTask && !hasDueDate && !editingNoPrazo && currentScheduleMode === "urgente" && (

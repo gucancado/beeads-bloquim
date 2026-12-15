@@ -239,7 +239,7 @@ describe("aprovação + desdobramento + ativação", () => {
     const map = await agent.get(`/api/workspaces/${workspaceId}/maps/${mapId}`);
     const unCard = (map.body.cards as { taskId: string; positionX: number }[]).find((c) => c.taskId === un.body.id);
     expect(unCard).toBeTruthy();
-    expect(unCard!.positionX).toBe(450);
+    expect(unCard!.positionX).toBe(100);
 
     const st = await agent
       .patch(`/api/workspaces/${workspaceId}/maps/${mapId}/cards/${cardId}/task/status`)
