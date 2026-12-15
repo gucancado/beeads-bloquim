@@ -6,6 +6,7 @@ import { registerAndLogin, deleteUser, deleteWorkspaces } from "./helpers";
  * "ativação + dias". Exige o trigger da migration 0042 aplicado no banco de
  * teste (drizzle-kit push não cria trigger):
  *   node applysql lib/db/drizzle/0042_activation_and_unfolding.sql
+ *   node applysql lib/db/drizzle/0043_activation_clear_due.sql
  */
 
 function todayBRT(): string {
@@ -215,7 +216,10 @@ describe("aprovação + desdobramento + ativação", () => {
     r = await agent.get(`${base}/${id}`);
     expect(ymd(r.body.dueDate)).toBe(todayBRT());
 
-    await agent.patch(`${base}/${id}/status`).send({ status: "pending" });
+    // voltar a aguardar limpa o prazo da ativação anterior (migration 0043)
+    const waiting = await agent.patch(`${base}/${id}/status`).send({ status: "pending" });
+    expect(waiting.body.dueDate).toBeNull();
+    expect(waiting.body.overdue).toBe(false);
     await agent.patch(`${base}/${id}`).send({ activationDays: 1 });
     await agent.patch(`${base}/${id}/status`).send({ status: "in_progress" });
     r = await agent.get(`${base}/${id}`);

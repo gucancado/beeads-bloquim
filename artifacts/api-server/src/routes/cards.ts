@@ -328,7 +328,6 @@ router.patch("/:cardId/task/status", requireAuth, requireCardInMap, async (req: 
   const { status } = parsed.data;
   const completedAt = status === "completed" ? new Date() : null;
   const overdue = computeOverdue(task.dueDate, status);
-  const visual = toVisualStatus(status, overdue);
 
   // Only update previousStatus when the status actually changes
   const previousStatus = task.status !== status ? task.status : task.previousStatus;
@@ -346,6 +345,8 @@ router.patch("/:cardId/task/status", requireAuth, requireCardInMap, async (req: 
     .where(eq(tasks.id, card.taskId))
     .returning();
 
+  // Da linha gravada: em "ativação + dias" o trigger recalcula prazo e overdue.
+  const visual = toVisualStatus(updatedTask.status, !!updatedTask.overdue);
   await db
     .update(cards)
     .set({ statusVisual: visual, updatedAt: new Date() })
