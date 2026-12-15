@@ -1,7 +1,10 @@
 import { parseDateNoon } from "../services/taskVisualSyncService";
 import { getTodayLocal } from "./overdue";
 
-export type ScheduleMode = "ate" | "entre" | "em" | "sem_prazo" | "urgente";
+export type ScheduleMode = "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao";
+
+/** Lista canônica para os z.enum das rotas (manter em sincronia com o pgEnum). */
+export const SCHEDULE_MODES = ["ate", "entre", "em", "sem_prazo", "urgente", "ativacao"] as const;
 
 export interface ScheduleInput {
   scheduleMode?: ScheduleMode | null;
@@ -36,6 +39,10 @@ export interface ScheduleResolveError {
  *   - "sem_prazo": no deadline — startAt and dueDate are both forced to null.
  *   - "urgente":   no deadline either, but tasks land at the TOP of every
  *                  list sort (see workspaceTasks/myTasks orderBy clauses).
+ *   - "ativacao":  "ativação + dias". Sem datas no wire: o prazo é calculado
+ *                  pelo trigger `tasks_activation_due` quando a tarefa entra em
+ *                  in_progress (e, para aprovação/desdobramento ainda não
+ *                  ativados, projetado pelo linkedTasksService).
  *
  * Missing fields fall back to the provided `current` values so partial PATCHes
  * preserve unrelated state.
@@ -55,6 +62,12 @@ export function resolveSchedule(
 
   if (mode === "urgente") {
     return { ok: true, value: { scheduleMode: "urgente", startAt: null, dueDate: null } };
+  }
+
+  if (mode === "ativacao") {
+    // Já estava em "ativação": mexer em outro campo não apaga o prazo calculado.
+    const keep = current.scheduleMode === "ativacao" ? current.dueDate : null;
+    return { ok: true, value: { scheduleMode: "ativacao", startAt: null, dueDate: keep } };
   }
 
   if (mode === "ate") {
@@ -99,7 +112,7 @@ export function isWithinScheduleWindow(
   dueDate: Date | string | null | undefined,
 ): boolean {
   const mode: ScheduleMode = (scheduleMode ?? "ate") as ScheduleMode;
-  if (mode === "ate" || mode === "sem_prazo" || mode === "urgente") return true;
+  if (mode === "ate" || mode === "sem_prazo" || mode === "urgente" || mode === "ativacao") return true;
 
   const today = getTodayLocal();
   if (mode === "em") {

@@ -1,6 +1,7 @@
 import { db } from "@workspace/db";
 import { tasks, cards, maps, workspaces, workspaceMembers, users } from "@workspace/db/schema";
 import { and, eq, gte, inArray, isNull, lt, ne, not, or, sql, type SQL } from "drizzle-orm";
+import { notLinkedDraft } from "../lib/linkedFilters";
 import { alias } from "drizzle-orm/pg-core";
 import { logger } from "../lib/logger";
 
@@ -134,7 +135,7 @@ export async function listCalendarTasks(p: CalendarTasksParams) {
     .where(and(
       await scopeFilter(p.userId, p.workspaceId),
       assigneeFilter(p.userId, p.assignees),
-      not(and(eq(tasks.isApprovalTask, true), eq(tasks.status, "draft"))!),
+      notLinkedDraft(),
       statusWindowFilter(p.statuses, p.from, p.to),
     ))
     // Ativas primeiro (são as que o calendário não pode perder se bater no limite),

@@ -72,9 +72,17 @@ export const scheduleModeEnum = pgEnum("schedule_mode", [
   "em",
   "sem_prazo",
   "urgente",
+  "ativacao",
 ]);
 
-export type ScheduleMode = "ate" | "entre" | "em" | "sem_prazo" | "urgente";
+/**
+ * `ativacao` = "ativação + dias": o prazo (dueDate) é calculado quando a tarefa
+ * entra em `in_progress` ("pronta para fazer"): data da ativação + activationDays
+ * (+ activationOffsetDays). Recalculado a cada nova ativação. Quem calcula é o
+ * trigger `tasks_activation_due` (migration 0042), para valer em todo caminho
+ * que muda status.
+ */
+export type ScheduleMode = "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao";
 
 export const tasks = pgTable("tasks", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -103,6 +111,21 @@ export const tasks = pgTable("tasks", {
   approvalComment: text("approval_comment"),
   approvalMode: approvalModeEnum("approval_mode"),
   parentApprovalStatus: parentApprovalStatusEnum("parent_approval_status"),
+  /** Dias somados à data de ativação na modalidade `ativacao`. */
+  activationDays: integer("activation_days"),
+  /**
+   * Dias extras somados no cálculo de `ativacao`. Usado pelo desdobramento
+   * quando há aprovação antes: o prazo dele conta a partir do fim da cadeia de
+   * aprovações (mantido pelo linkedTasksService).
+   */
+  activationOffsetDays: integer("activation_offset_days"),
+  /** Última vez que a tarefa entrou em `in_progress` (gravado pelo trigger). */
+  activatedAt: timestamp("activated_at"),
+  /**
+   * Desdobramento ("criar demais formatos"): aponta para a tarefa original.
+   * Independe de plano de ação. SET NULL para não apagar trabalho do designer.
+   */
+  unfoldedFromTaskId: uuid("unfolded_from_task_id").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
   isRecurring: boolean("is_recurring").notNull().default(false),
   recurrenceConfig: jsonb("recurrence_config").$type<RecurrenceConfig>(),
   /** Data de execução pretendida. Só o modo calendário lê/escreve. */
@@ -149,6 +172,9 @@ export const tasks = pgTable("tasks", {
     .where(
       sql`${table.status} NOT IN ('completed','draft') AND ${table.overdue} = false`,
     ),
+  index("idx_tasks_unfolded_from")
+    .on(table.unfoldedFromTaskId)
+    .where(sql`${table.unfoldedFromTaskId} IS NOT NULL`),
   index("idx_tasks_map")
     .on(table.mapId)
     .where(sql`${table.mapId} IS NOT NULL`),

@@ -61,7 +61,7 @@ async function activate(taskId: string): Promise<boolean> {
   // "ate", "sem_prazo", and "urgente" follow the legacy cascade-only path —
   // no schedule window to fire activation from, so the cards.ts dependency
   // cascade is the only thing that advances them.
-  if (mode === "ate" || mode === "sem_prazo" || mode === "urgente") return false;
+  if (mode === "ate" || mode === "sem_prazo" || mode === "urgente" || mode === "ativacao") return false;
   if (!isWithinScheduleWindow(t.scheduleMode, t.startAt, t.dueDate)) return false;
 
   const [card] = await db

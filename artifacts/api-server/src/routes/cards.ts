@@ -7,7 +7,13 @@ import { requireWorkspaceRole, requireCardInMap, requireMapInWorkspace, getMembe
 import { z } from "zod";
 import { computeOverdue } from "../lib/overdue";
 import { toVisualStatus } from "../services/taskVisualSyncService";
-import { resolveSchedule, isWithinScheduleWindow, type ScheduleMode } from "../lib/scheduleMode";
+import { linkedChildStatus } from "../lib/linkedStatus";
+import {
+  cascadeUnfoldingStatus,
+  syncLinkedDeadlines,
+  syncLinkedDeadlinesAround,
+} from "../services/linkedTasksService";
+import { resolveSchedule, SCHEDULE_MODES, isWithinScheduleWindow, type ScheduleMode } from "../lib/scheduleMode";
 import { tryActivateTask } from "../services/taskActivation";
 import { safeApplyOrderRules } from "../services/calendarOrderService";
 import { recordTaskActivity } from "../services/taskActivitiesService";
@@ -39,7 +45,8 @@ const createTaskSchema = z.object({
   assignedTo: z.string().uuid().nullable().optional(),
   dueDate: z.string().datetime().nullable().optional(),
   startAt: z.string().datetime().nullable().optional(),
-  scheduleMode: z.enum(["ate", "entre", "em", "sem_prazo", "urgente"]).optional(),
+  scheduleMode: z.enum(SCHEDULE_MODES).optional(),
+  activationDays: z.number().int().min(0).max(365).nullable().optional(),
   priority: z.enum(["low", "medium", "high", "critical"]).optional().default("medium"),
 });
 
@@ -54,25 +61,13 @@ const updateTaskDetailsSchema = z.object({
   ownerId: z.string().uuid().nullable().optional(),
   dueDate: z.string().datetime().nullable().optional(),
   startAt: z.string().datetime().nullable().optional(),
-  scheduleMode: z.enum(["ate", "entre", "em", "sem_prazo", "urgente"]).optional(),
+  scheduleMode: z.enum(SCHEDULE_MODES).optional(),
+  activationDays: z.number().int().min(0).max(365).nullable().optional(),
   priority: z.enum(["low", "medium", "high", "critical"]).optional(),
 });
 
 function getApprovalTaskStatusForCards(parentStatus: string): TaskStatus {
-  switch (parentStatus) {
-    case "draft":
-      return "draft";
-    case "pending":
-      return "pending";
-    case "blocked":
-      return "blocked";
-    case "in_progress":
-      return "pending";
-    case "completed":
-      return "in_progress";
-    default:
-      return "pending";
-  }
+  return linkedChildStatus(parentStatus);
 }
 
 router.post("/", requireAuth, requireWorkspaceRole(["admin", "editor"]), requireMapInWorkspace, async (req: AuthRequest, res) => {
@@ -428,6 +423,9 @@ router.patch("/:cardId/task/status", requireAuth, requireCardInMap, async (req: 
       }
     }
 
+    await cascadeUnfoldingStatus(card.taskId!, status, userId, req.user?.source ?? null);
+    await syncLinkedDeadlines(card.taskId!);
+
     // When completing with any approval children, set parentApprovalStatus to in_approval.
     // Children are transitioned to in_progress regardless of their prior state,
     // so any completion with approval children enters the approval cycle.
@@ -603,6 +601,9 @@ router.patch("/:cardId/task/details", requireAuth, requireWorkspaceRole(["admin"
   // immediately so a pending task whose window opened jumps to in_progress.
   if (touchesSchedule) {
     await tryActivateTask(card.taskId!);
+  }
+  if (touchesSchedule || "activationDays" in parsed.data) {
+    await syncLinkedDeadlinesAround(updatedTask);
   }
 
   const assigneeChanged = parsed.data.assignedTo !== undefined && !!currentTask && currentTask.assignedTo !== parsed.data.assignedTo;

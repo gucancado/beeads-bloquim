@@ -81,16 +81,16 @@ describe("task status smoke", () => {
     expect(toInProgress.body.status).toBe("in_progress");
     expect(toInProgress.body.previousStatus).toBe("draft");
 
-    // Both approval children get `in_progress` (getApprovalTaskStatus maps
-    // any non-{draft,pending} parent state to in_progress).
+    // Original "pronta para fazer" → aprovações ficam aguardando (pending);
+    // só ativam quando a original conclui (regra de 2026-12-14).
     const ap1AfterStage1 = await adminAgent.get(
       `/api/workspaces/${workspaceId}/tasks/${approval1Id}`,
     );
-    expect(ap1AfterStage1.body.status).toBe("in_progress");
+    expect(ap1AfterStage1.body.status).toBe("pending");
     const ap2AfterStage1 = await adminAgent.get(
       `/api/workspaces/${workspaceId}/tasks/${approval2Id}`,
     );
-    expect(ap2AfterStage1.body.status).toBe("in_progress");
+    expect(ap2AfterStage1.body.status).toBe("pending");
 
     // status_changed activity on the parent
     const acts1 = await adminAgent.get(

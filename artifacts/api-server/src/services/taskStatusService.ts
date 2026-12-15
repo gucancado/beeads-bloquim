@@ -12,6 +12,7 @@ import { duplicateRecurringTask } from "../lib/duplicateRecurring";
 import { toVisualStatus, syncCardVisual } from "./taskVisualSyncService";
 import { getApprovalTaskStatus } from "./approvalCrudService";
 import { recordTaskActivity } from "./taskActivitiesService";
+import { cascadeUnfoldingStatus, syncLinkedDeadlines } from "./linkedTasksService";
 
 /** Generic { status, body } envelope so route handlers stay one-liners. */
 export interface ServiceResponse<T = unknown> {
@@ -167,6 +168,10 @@ export async function patchTaskStatus(
         });
       }
     }
+
+    // Desdobramento segue a mesma regra das aprovações; depois, prazos projetados.
+    await cascadeUnfoldingStatus(taskId, status, actorId, source);
+    await syncLinkedDeadlines(taskId);
 
     // When completing with any approval children, set parentApprovalStatus to in_approval.
     // Children are transitioned to in_progress regardless of their prior state,
