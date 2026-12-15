@@ -362,6 +362,8 @@ export async function rejectApprovalTask(
     };
     if (parentTask && parentTask.status !== "in_progress") {
       parentUpdateData.status = "in_progress";
+      // Reaberta: não pode seguir com a data de conclusão do ciclo anterior.
+      parentUpdateData.completedAt = null;
       parentUpdateData.overdue = parentOverdue;
     }
     await db

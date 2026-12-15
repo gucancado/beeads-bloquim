@@ -1,13 +1,14 @@
 import { Router, IRouter } from "express";
 import { db } from "@workspace/db";
 import { cards, tasks, cardConnections, users } from "@workspace/db/schema";
-import { eq, and, asc, inArray } from "drizzle-orm";
+import { eq, and, asc } from "drizzle-orm";
 import { requireAuth, AuthRequest } from "../middlewares/auth";
 import { requireWorkspaceRole, requireCardInMap, requireMapInWorkspace, getMemberRole } from "../middlewares/permissions";
 import { z } from "zod";
 import { computeOverdue } from "../lib/overdue";
 import { toVisualStatus } from "../services/taskVisualSyncService";
 import { linkedChildStatus } from "../lib/linkedStatus";
+import { deleteTaskWithCards } from "../services/taskDeleteService";
 import {
   cascadeUnfoldingStatus,
   syncLinkedDeadlines,
@@ -199,17 +200,7 @@ router.delete("/:cardId", requireAuth, requireWorkspaceRole(["admin", "editor"])
 
   await db.transaction(async (tx) => {
     const [card] = await tx.select().from(cards).where(eq(cards.id, cardId)).limit(1);
-    if (card?.taskId) {
-      const approvalTasks = await tx
-        .select({ id: tasks.id })
-        .from(tasks)
-        .where(and(eq(tasks.parentTaskId, card.taskId), eq(tasks.isApprovalTask, true)));
-      if (approvalTasks.length > 0) {
-        const approvalTaskIds = approvalTasks.map((t) => t.id);
-        await tx.delete(cards).where(inArray(cards.taskId, approvalTaskIds));
-      }
-      await tx.delete(tasks).where(eq(tasks.id, card.taskId));
-    }
+    if (card?.taskId) await deleteTaskWithCards(tx, card.taskId);
     await tx.delete(cards).where(eq(cards.id, cardId));
   });
 

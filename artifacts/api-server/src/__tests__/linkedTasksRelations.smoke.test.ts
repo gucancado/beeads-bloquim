@@ -202,4 +202,48 @@ describe("relações de aprovação + desdobramento", () => {
     const search = await agent.get(`/api/tasks/search?q=outros%20formatos`);
     expect(search.status).toBe(200);
   });
+
+  it("excluir pela lista (rota da tarefa) não deixa card fantasma nem perde setas", async () => {
+    const { agent, user, designer, workspaceId: ws, mapId } = await setup();
+    const M = `/api/workspaces/${ws}/maps/${mapId}`;
+    const T = `/api/workspaces/${ws}/tasks`;
+    const mk = async (title: string) => {
+      const r = await agent.post(`${M}/cards`).send({ title, positionX: 0, positionY: 0 });
+      return { cardId: r.body.id as string, taskId: r.body.taskId as string };
+    };
+    const a = await mk("A");
+    const b = await mk("B");
+    await agent.post(`${M}/connections`).send({ sourceCardId: a.cardId, targetCardId: b.cardId, sourceHandle: "source-right", targetHandle: "target-left" });
+    const ap1 = await agent.post(`${T}/${a.taskId}/approvals`).send({ approverId: user.id });
+    const ap2 = await agent.post(`${T}/${a.taskId}/approvals`).send({ approverId: designer.user.id });
+    const un = await agent.post(`${T}/${a.taskId}/unfolding`).send({});
+    const cardOf = (cs: Card[], taskId: string) => cs.find((c) => c.taskId === taskId);
+
+    // apagar o último aprovador: a seta para B passa para o aprovador que sobrou
+    // (tarefa de aprovação não tem criador; o dono do workspace é admin)
+    expect((await agent.delete(`${T}/${ap2.body.id}`)).status).toBe(200);
+    let s = await mapState(agent, ws, mapId);
+    expect(s.cards).toHaveLength(4);
+    const ap1Card = cardOf(s.cards, ap1.body.id)!;
+    expect(s.conns.map((c) => [c.sourceCardId, c.targetCardId])).toEqual([[ap1Card.id, b.cardId]]);
+
+    // apagar a original: vão o card dela e o da aprovação; B e o desdobramento ficam
+    expect((await agent.delete(`${T}/${a.taskId}`)).status).toBe(200);
+    s = await mapState(agent, ws, mapId);
+    expect(s.cards.map((c) => c.taskId).sort()).toEqual([b.taskId, un.body.id].sort());
+    expect(s.conns).toHaveLength(0);
+  });
+
+  it("reprovar reabre a original sem data de conclusão", async () => {
+    const { agent, user, workspaceId: ws } = await setup();
+    const T = `/api/workspaces/${ws}/tasks`;
+    const t = await agent.post(T).send({ title: "Peça" });
+    const ap = await agent.post(`${T}/${t.body.id}/approvals`).send({ approverId: user.id });
+    await agent.patch(`${T}/${t.body.id}/status`).send({ status: "completed" });
+    expect((await agent.get(`${T}/${t.body.id}`)).body.completedAt).toBeTruthy();
+    expect((await agent.post(`${T}/${ap.body.id}/reject`).send({ comment: "x" })).status).toBe(200);
+    const after = await agent.get(`${T}/${t.body.id}`);
+    expect(after.body.status).toBe("in_progress");
+    expect(after.body.completedAt).toBeNull();
+  });
 });
