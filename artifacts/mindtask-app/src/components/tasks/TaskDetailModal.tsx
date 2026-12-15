@@ -43,6 +43,7 @@ import { RecurrencePopover } from "@/components/tasks/RecurrencePopover";
 import { ScheduleModeDropdown } from "@/components/tasks/ScheduleModeDropdown";
 import { canPersistScheduleMode } from "@/lib/scheduleMode";
 import { ActivationDaysField } from "@/components/tasks/ActivationDaysField";
+import { invalidateLinkedQueries } from "@/lib/linkedQueries";
 
 interface TaskResponseExtended extends TaskResponse {
   overdue?: boolean;
@@ -313,13 +314,13 @@ export function TaskDetailModal({
     queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${effectiveWorkspaceId}/maps/${mapId}/cards/${cardId}`] });
     if (taskIdResolved) {
       queryClient.invalidateQueries({ queryKey: [`task-activities`, effectiveWorkspaceId, taskIdResolved] });
-      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${effectiveWorkspaceId}/tasks/${taskIdResolved}/linked`] });
-      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${effectiveWorkspaceId}/tasks/${taskIdResolved}/approvals`] });
+      invalidateLinkedQueries(queryClient, effectiveWorkspaceId);
     }
   };
 
   const invalidateTask = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/my-tasks"] });
+    invalidateLinkedQueries(queryClient, effectiveWorkspaceId);
     if (effectiveWorkspaceId) {
       queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${effectiveWorkspaceId}/tasks`] });
     }
@@ -471,9 +472,6 @@ export function TaskDetailModal({
       } else {
         queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${wsId}/tasks/${taskId}`] });
         queryClient.invalidateQueries({ queryKey: [`task-activities`, wsId, taskId] });
-        // Aprovações e desdobramento mudam de status/prazo em cascata.
-        queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${wsId}/tasks/${taskId}/linked`] });
-        queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${wsId}/tasks/${taskId}/approvals`] });
       }
     },
     // The status pills are optimistic — put the previous status back when the

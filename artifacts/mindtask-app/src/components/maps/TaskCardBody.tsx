@@ -682,7 +682,18 @@ export default function TaskCardBody({
 
                 {/* Due-date row — below startAt for "entre", inline otherwise.
                     Hidden in "urgente" / "sem_prazo" since they have no dates. */}
-                {currentScheduleMode !== "urgente" && currentScheduleMode !== "sem_prazo" && (
+                {/* "ativação + dias": prazo calculado, então só leitura (o servidor
+                    ignora data escolhida à mão). Os dias se editam no modal. */}
+                {currentScheduleMode === "ativacao" && hasDueDate && (
+                  <span
+                    className={`flex items-center gap-1 text-[11px] font-medium px-1 ${isOverdue ? "text-red-500" : "text-muted-foreground"}`}
+                    title="Prazo calculado pela ativação. Para mudar, abra a tarefa e altere os dias."
+                  >
+                    <Calendar className="w-3 h-3 flex-shrink-0" />
+                    <span>{dueDateStr}</span>
+                  </span>
+                )}
+                {currentScheduleMode !== "urgente" && currentScheduleMode !== "sem_prazo" && currentScheduleMode !== "ativacao" && (
                 <DatePickerPopover
                   value={data.taskDueDate ? data.taskDueDate.slice(0, 10) : ""}
                   onSelect={handleDueDateSelect}

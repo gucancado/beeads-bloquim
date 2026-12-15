@@ -59,6 +59,7 @@ import {
 } from "../services/taskSubtasksService";
 import { duplicateTask } from "../services/taskDuplicateService";
 import { patchTaskStatus } from "../services/taskStatusService";
+import { deleteTaskWithCards } from "../services/taskDeleteService";
 import {
   createUnfolding,
   deleteUnfolding,
@@ -1094,7 +1095,12 @@ router.delete("/:taskId", requireAuth, requireWorkspaceRole(["admin", "editor", 
   const memberRole = (req as { memberRole?: string }).memberRole;
 
   const [task] = await db
-    .select({ id: tasks.id, createdBy: tasks.createdBy })
+    .select({
+      id: tasks.id,
+      createdBy: tasks.createdBy,
+      isApprovalTask: tasks.isApprovalTask,
+      parentTaskId: tasks.parentTaskId,
+    })
     .from(tasks)
     .where(and(eq(tasks.id, taskId), eq(tasks.workspaceId, workspaceId)))
     .limit(1);
@@ -1128,7 +1134,14 @@ router.delete("/:taskId", requireAuth, requireWorkspaceRole(["admin", "editor", 
     return;
   }
 
-  await db.delete(tasks).where(and(eq(tasks.id, taskId), eq(tasks.workspaceId, workspaceId)));
+  // Aprovação: além do card, religa a seta do próximo passo e reordena.
+  if (task.isApprovalTask && task.parentTaskId) {
+    const result = await deleteApprover(workspaceId as string, task.parentTaskId, task.id);
+    res.status(result.status).json(result.body);
+    return;
+  }
+
+  await db.transaction((tx) => deleteTaskWithCards(tx, task.id));
   res.json({ success: true });
 });
 

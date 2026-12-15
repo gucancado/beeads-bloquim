@@ -13,6 +13,7 @@ import { AttachmentsSection } from "@/components/tasks/AttachmentsSection";
 import { PriorityBadge } from "@/components/tasks/PriorityBadge";
 import { workspaceRouteBase } from "@/lib/embedBridge";
 import { isEmbedded } from "@/lib/embedParent";
+import { invalidateLinkedQueries } from "@/lib/linkedQueries";
 
 interface ParentTask {
   id: string;
@@ -288,11 +289,11 @@ export function ApprovalTaskView({ taskId, workspaceId, onClose, currentUserId =
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/tasks`] });
     queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/tasks/${taskId}`] });
+    invalidateLinkedQueries(queryClient, workspaceId);
     queryClient.invalidateQueries({ queryKey: ["task-activities", workspaceId, taskId] });
     queryClient.invalidateQueries({ queryKey: ["consolidated-activities", workspaceId, taskId] });
     if (task?.parentTaskId) {
       queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/tasks/${task.parentTaskId}`] });
-      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/tasks/${task.parentTaskId}/approvals`] });
       queryClient.invalidateQueries({ queryKey: ["task-activities", workspaceId, task.parentTaskId] });
     }
   };
