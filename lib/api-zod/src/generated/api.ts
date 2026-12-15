@@ -435,10 +435,10 @@ export const GetMapResponse = zod.object({
       taskDueDate: zod.date().nullish(),
       taskStartAt: zod.date().nullish(),
       taskScheduleMode: zod
-        .enum(["ate", "entre", "em", "sem_prazo", "urgente"])
+        .enum(["ate", "entre", "em", "sem_prazo", "urgente", "ativacao"])
         .nullish()
         .describe(
-          "Modalidade de prazo de uma tarefa.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n",
+          'Modalidade de prazo de uma tarefa.\n- `ativacao`: \"ativação + dias\" — o prazo é a data em que a tarefa fica\n  \"pronta para fazer\" (in_progress) + activationDays; recalculado a cada\n  nova ativação.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n',
         ),
       taskAssigneeName: zod.string().nullish(),
       taskAssigneeId: zod.string().uuid().nullish(),
@@ -576,6 +576,8 @@ export const GetCardParams = zod.object({
   cardId: zod.coerce.string().uuid(),
 });
 
+export const getCardResponseTaskActivationDaysMin = 0;
+
 export const GetCardResponse = zod.object({
   id: zod.string().uuid(),
   mapId: zod.string().uuid(),
@@ -632,10 +634,22 @@ export const GetCardResponse = zod.object({
       dueDate: zod.date().nullish(),
       startAt: zod.date().nullish(),
       scheduleMode: zod
-        .enum(["ate", "entre", "em", "sem_prazo", "urgente"])
+        .enum(["ate", "entre", "em", "sem_prazo", "urgente", "ativacao"])
         .optional()
         .describe(
-          "Modalidade de prazo de uma tarefa.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n",
+          'Modalidade de prazo de uma tarefa.\n- `ativacao`: \"ativação + dias\" — o prazo é a data em que a tarefa fica\n  \"pronta para fazer\" (in_progress) + activationDays; recalculado a cada\n  nova ativação.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n',
+        ),
+      activationDays: zod
+        .number()
+        .min(getCardResponseTaskActivationDaysMin)
+        .nullish()
+        .describe("Dias somados à data de ativação (modalidade `ativacao`)."),
+      unfoldedFromTaskId: zod
+        .string()
+        .uuid()
+        .nullish()
+        .describe(
+          'Desdobramento (\"criar demais formatos\") — id da tarefa original.',
         ),
       priority: zod.enum(["low", "medium", "high", "critical"]),
       status: zod.enum([
@@ -693,10 +707,10 @@ export const UpdateCardResponse = zod.object({
   taskDueDate: zod.date().nullish(),
   taskStartAt: zod.date().nullish(),
   taskScheduleMode: zod
-    .enum(["ate", "entre", "em", "sem_prazo", "urgente"])
+    .enum(["ate", "entre", "em", "sem_prazo", "urgente", "ativacao"])
     .nullish()
     .describe(
-      "Modalidade de prazo de uma tarefa.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n",
+      'Modalidade de prazo de uma tarefa.\n- `ativacao`: \"ativação + dias\" — o prazo é a data em que a tarefa fica\n  \"pronta para fazer\" (in_progress) + activationDays; recalculado a cada\n  nova ativação.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n',
     ),
   taskAssigneeName: zod.string().nullish(),
   taskAssigneeId: zod.string().uuid().nullish(),
@@ -755,6 +769,8 @@ export const CreateTaskParams = zod.object({
   cardId: zod.coerce.string().uuid(),
 });
 
+export const createTaskBodyActivationDaysMin = 0;
+
 export const CreateTaskBody = zod.object({
   title: zod.string(),
   description: zod.string().optional(),
@@ -762,11 +778,16 @@ export const CreateTaskBody = zod.object({
   dueDate: zod.date().nullish(),
   startAt: zod.date().nullish(),
   scheduleMode: zod
-    .enum(["ate", "entre", "em", "sem_prazo", "urgente"])
+    .enum(["ate", "entre", "em", "sem_prazo", "urgente", "ativacao"])
     .optional()
     .describe(
-      "Modalidade de prazo de uma tarefa.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n",
+      'Modalidade de prazo de uma tarefa.\n- `ativacao`: \"ativação + dias\" — o prazo é a data em que a tarefa fica\n  \"pronta para fazer\" (in_progress) + activationDays; recalculado a cada\n  nova ativação.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n',
     ),
+  activationDays: zod
+    .number()
+    .min(createTaskBodyActivationDaysMin)
+    .nullish()
+    .describe("Dias somados à data de ativação (modalidade `ativacao`)."),
   priority: zod.enum(["low", "medium", "high", "critical"]).optional(),
 });
 
@@ -803,6 +824,8 @@ export const UpdateTaskStatusBody = zod.object({
     "draft",
   ]),
 });
+
+export const updateTaskStatusResponseActivationDaysMin = 0;
 
 export const UpdateTaskStatusResponse = zod.object({
   id: zod.string().uuid(),
@@ -842,10 +865,22 @@ export const UpdateTaskStatusResponse = zod.object({
   dueDate: zod.date().nullish(),
   startAt: zod.date().nullish(),
   scheduleMode: zod
-    .enum(["ate", "entre", "em", "sem_prazo", "urgente"])
+    .enum(["ate", "entre", "em", "sem_prazo", "urgente", "ativacao"])
     .optional()
     .describe(
-      "Modalidade de prazo de uma tarefa.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n",
+      'Modalidade de prazo de uma tarefa.\n- `ativacao`: \"ativação + dias\" — o prazo é a data em que a tarefa fica\n  \"pronta para fazer\" (in_progress) + activationDays; recalculado a cada\n  nova ativação.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n',
+    ),
+  activationDays: zod
+    .number()
+    .min(updateTaskStatusResponseActivationDaysMin)
+    .nullish()
+    .describe("Dias somados à data de ativação (modalidade `ativacao`)."),
+  unfoldedFromTaskId: zod
+    .string()
+    .uuid()
+    .nullish()
+    .describe(
+      'Desdobramento (\"criar demais formatos\") — id da tarefa original.',
     ),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   status: zod.enum([
@@ -870,6 +905,8 @@ export const UpdateTaskDetailsParams = zod.object({
   cardId: zod.coerce.string().uuid(),
 });
 
+export const updateTaskDetailsBodyActivationDaysMin = 0;
+
 export const UpdateTaskDetailsBody = zod.object({
   title: zod.string().optional(),
   description: zod.string().optional(),
@@ -878,13 +915,20 @@ export const UpdateTaskDetailsBody = zod.object({
   dueDate: zod.date().nullish(),
   startAt: zod.date().nullish(),
   scheduleMode: zod
-    .enum(["ate", "entre", "em", "sem_prazo", "urgente"])
+    .enum(["ate", "entre", "em", "sem_prazo", "urgente", "ativacao"])
     .optional()
     .describe(
-      "Modalidade de prazo de uma tarefa.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n",
+      'Modalidade de prazo de uma tarefa.\n- `ativacao`: \"ativação + dias\" — o prazo é a data em que a tarefa fica\n  \"pronta para fazer\" (in_progress) + activationDays; recalculado a cada\n  nova ativação.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n',
     ),
+  activationDays: zod
+    .number()
+    .min(updateTaskDetailsBodyActivationDaysMin)
+    .nullish()
+    .describe("Dias somados à data de ativação (modalidade `ativacao`)."),
   priority: zod.enum(["low", "medium", "high", "critical"]).optional(),
 });
+
+export const updateTaskDetailsResponseActivationDaysMin = 0;
 
 export const UpdateTaskDetailsResponse = zod.object({
   id: zod.string().uuid(),
@@ -924,10 +968,22 @@ export const UpdateTaskDetailsResponse = zod.object({
   dueDate: zod.date().nullish(),
   startAt: zod.date().nullish(),
   scheduleMode: zod
-    .enum(["ate", "entre", "em", "sem_prazo", "urgente"])
+    .enum(["ate", "entre", "em", "sem_prazo", "urgente", "ativacao"])
     .optional()
     .describe(
-      "Modalidade de prazo de uma tarefa.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n",
+      'Modalidade de prazo de uma tarefa.\n- `ativacao`: \"ativação + dias\" — o prazo é a data em que a tarefa fica\n  \"pronta para fazer\" (in_progress) + activationDays; recalculado a cada\n  nova ativação.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n',
+    ),
+  activationDays: zod
+    .number()
+    .min(updateTaskDetailsResponseActivationDaysMin)
+    .nullish()
+    .describe("Dias somados à data de ativação (modalidade `ativacao`)."),
+  unfoldedFromTaskId: zod
+    .string()
+    .uuid()
+    .nullish()
+    .describe(
+      'Desdobramento (\"criar demais formatos\") — id da tarefa original.',
     ),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   status: zod.enum([
@@ -960,6 +1016,8 @@ export const GetMyTasksQueryParams = zod.object({
     .optional(),
 });
 
+export const getMyTasksResponseActivationDaysMin = 0;
+
 export const GetMyTasksResponseItem = zod.object({
   id: zod.string().uuid(),
   mapId: zod.string().uuid(),
@@ -973,11 +1031,16 @@ export const GetMyTasksResponseItem = zod.object({
   dueDate: zod.date().nullish(),
   startAt: zod.date().nullish(),
   scheduleMode: zod
-    .enum(["ate", "entre", "em", "sem_prazo", "urgente"])
+    .enum(["ate", "entre", "em", "sem_prazo", "urgente", "ativacao"])
     .optional()
     .describe(
-      "Modalidade de prazo de uma tarefa.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n",
+      'Modalidade de prazo de uma tarefa.\n- `ativacao`: \"ativação + dias\" — o prazo é a data em que a tarefa fica\n  \"pronta para fazer\" (in_progress) + activationDays; recalculado a cada\n  nova ativação.\n- `ate`: só dueDate (fazer até).\n- `entre`: janela [startAt, dueDate] (fazer entre).\n- `em`: dia pontual (startAt === dueDate).\n- `sem_prazo`: sem datas.\n- `urgente`: sem datas, mas pinada no topo de toda lista (primeiro critério de ordenação).\n',
     ),
+  activationDays: zod
+    .number()
+    .min(getMyTasksResponseActivationDaysMin)
+    .nullish()
+    .describe("Dias somados à data de ativação (modalidade `ativacao`)."),
   priority: zod.enum(["low", "medium", "high", "critical"]),
   status: zod.enum([
     "pending",

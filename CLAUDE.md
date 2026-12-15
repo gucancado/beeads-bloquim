@@ -240,6 +240,16 @@ pnpm --filter @workspace/api-server run build      # Build de produção do API 
 - `sem_prazo` — tarefa sem datas; default em INSERTs.
 - `urgente` — sem datas, mas **pinada no topo da lista** quando o filtro de status é um subconjunto de `{draft, pending, in_progress}` (trabalho ativo) em `GET /api/workspaces/:wId/tasks` e `GET /api/my-tasks`. Em filtros de `completed`/`blocked`/`overdue`, ou sem filtro de status, o pin não se aplica — o usuário está em modo revisão, não execução. Quando ativo, o sort fica: `urgente` primeiro → `dueDate ASC NULLS LAST` → `priority` → `createdAt`. Use pra tarefas que precisam atenção imediata independente de prazo.
 
+- `ativacao` — "ativação + dias": sem datas no wire; quando a tarefa entra em `in_progress` ("pronta para fazer") o prazo vira dia da ativação + `activation_days` (+ `activation_offset_days`). Quem calcula é o **trigger Postgres `tasks_activation_due`** (migration `0042`, aplicada à mão — `drizzle-kit push` não cria trigger; o banco de teste precisa receber o SQL), então vale em todo caminho que muda status. Sair e voltar para in_progress recalcula; mudar os dias com a tarefa ativa recalcula a partir da mesma ativação (`activated_at`).
+
+### Aprovação + desdobramento ("criar demais formatos")
+Desde 2026-12-14. Serviço central: `services/linkedTasksService.ts`; regra de status em `lib/linkedStatus.ts`.
+- **Desdobramento** = tarefa nova ligada à original por `tasks.unfolded_from_task_id` (independe de plano; no plano ganha card ao lado, sem conexão). Título `fazer os outros formatos: <título>`, responsável = o da original, modelo copiado das tarefas que o Lucas manda para a Milena. Rotas: `GET /tasks/:id/linked`, `PATCH /tasks/:id/linked-days`, `POST|DELETE /tasks/:id/unfolding` (workspace scope).
+- **Status das ligadas** (aprovações e desdobramento) seguem a original: rascunho→rascunho, pronta e aguardando→pronta e aguardando, pronta para fazer→pending (aguardando), concluída→in_progress (em sequencial só o 1º aprovador), cancelada→cancelada. Reprovar devolve a original a in_progress → desdobramento pending.
+- **Prazos**: ligadas usam sempre `ativacao`. Antes de ativar, o serviço PROJETA a partir do prazo da original (aprovação = original + dias; em sequência cada aprovador conta do anterior; desdobramento = fim das aprovações + dias). O desdobramento guarda em `activation_offset_days` o comprimento da cadeia de aprovação, para o trigger acertar o prazo quando ativa junto com o 1º aprovador.
+- **Dias padrão**: último valor usado pelo membro no workspace (`workspace_members.last_approval_days` / `last_unfolding_days`), default 2.
+- Listas escondem aprovação **e desdobramento** em rascunho (`lib/linkedFilters.ts`).
+
 ## Rotas de API
 
 ### Auth

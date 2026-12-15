@@ -24,6 +24,13 @@ export interface TaskResponse {
   dueDate?: Date | null;
   startAt?: Date | null;
   scheduleMode?: ScheduleMode;
+  /**
+   * Dias somados à data de ativação (modalidade `ativacao`).
+   * @minimum 0
+   */
+  activationDays?: number | null;
+  /** Desdobramento ("criar demais formatos") — id da tarefa original. */
+  unfoldedFromTaskId?: string | null;
   priority: TaskPriority;
   status: TaskStatus;
   completedAt?: Date | null;

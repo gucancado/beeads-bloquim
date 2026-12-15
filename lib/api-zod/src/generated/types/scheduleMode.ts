@@ -8,6 +8,9 @@
 
 /**
  * Modalidade de prazo de uma tarefa.
+- `ativacao`: "ativação + dias" — o prazo é a data em que a tarefa fica
+  "pronta para fazer" (in_progress) + activationDays; recalculado a cada
+  nova ativação.
 - `ate`: só dueDate (fazer até).
 - `entre`: janela [startAt, dueDate] (fazer entre).
 - `em`: dia pontual (startAt === dueDate).
@@ -23,4 +26,5 @@ export const ScheduleMode = {
   em: "em",
   sem_prazo: "sem_prazo",
   urgente: "urgente",
+  ativacao: "ativacao",
 } as const;

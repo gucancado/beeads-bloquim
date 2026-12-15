@@ -1,5 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { X, CheckSquare } from "lucide-react";
+import { X, CheckSquare, Layers, ArrowUpRight } from "lucide-react";
+import { useLocation } from "wouter";
+import { workspaceRouteBase } from "@/lib/embedBridge";
+import { isEmbedded } from "@/lib/embedParent";
+import { getStatusLabel } from "@/lib/taskStatusConstants";
+import { formatDueDate } from "@/lib/utils";
+import { DaysInput } from "@/components/tasks/ActivationDaysField";
 import { customFetch } from "@workspace/api-client-react";
 import type { WorkspaceMemberResponse } from "@workspace/api-client-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +29,27 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 
 const MAX_APPROVERS = 3;
+const APP_BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
+
+interface LinkedTaskSummary {
+  id: string;
+  title: string;
+  status: string;
+  dueDate: string | null;
+  activationDays: number | null;
+  assigneeName?: string | null;
+  assigneeAvatarUrl?: string | null;
+}
+
+/** GET /tasks/:id/linked — ver linkedTasksService.getLinkedInfo. */
+interface LinkedInfo {
+  approvalDays: number;
+  unfoldingDays: number;
+  defaults: { approvalDays: number; unfoldingDays: number };
+  canUnfold: boolean;
+  unfolding: LinkedTaskSummary | null;
+  unfoldedFrom: { id: string; title: string; status: string } | null;
+}
 
 interface ApprovalItem {
   id: string;
@@ -121,10 +148,59 @@ export function ApprovalSection({
   const [showUserMenu, setShowUserMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  const [, navigate] = useLocation();
   const approvalsKey = [`/api/workspaces/${workspaceId}/tasks/${taskId}/approvals`];
+  const linkedKey = [`/api/workspaces/${workspaceId}/tasks/${taskId}/linked`];
   const invalidateMap = () => {
     if (mapId) queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/maps/${mapId}`] });
   };
+  const invalidateLinked = () => {
+    queryClient.invalidateQueries({ queryKey: linkedKey });
+    queryClient.invalidateQueries({ queryKey: approvalsKey });
+    invalidateMap();
+  };
+
+  const { data: linked } = useQuery<LinkedInfo>({
+    queryKey: linkedKey,
+    queryFn: () => customFetch(`/api/workspaces/${workspaceId}/tasks/${taskId}/linked`),
+    enabled: !!workspaceId && !!taskId,
+  });
+
+  // Abre a tarefa ligada no lugar desta (mesmo padrão do "abrir tarefa
+  // original" da tela de aprovação: a página troca o conteúdo do modal).
+  const openTask = (id: string) => {
+    navigate(
+      `${APP_BASE}${workspaceRouteBase(workspaceId, window.location.pathname)}/tasks/${id}`,
+      { replace: isEmbedded() },
+    );
+  };
+
+  const createUnfoldingMut = useMutation({
+    mutationFn: () =>
+      customFetch(`/api/workspaces/${workspaceId}/tasks/${taskId}/unfolding`, {
+        method: "POST",
+        body: JSON.stringify({ activationDays: linked?.unfoldingDays }),
+      }),
+    onSuccess: invalidateLinked,
+    onError: () => toast({ title: "Erro ao criar desdobramento", variant: "destructive" }),
+  });
+
+  const deleteUnfoldingMut = useMutation({
+    mutationFn: () =>
+      customFetch(`/api/workspaces/${workspaceId}/tasks/${taskId}/unfolding`, { method: "DELETE" }),
+    onSuccess: invalidateLinked,
+    onError: () => toast({ title: "Erro ao remover desdobramento", variant: "destructive" }),
+  });
+
+  const linkedDaysMut = useMutation({
+    mutationFn: (body: { approvalDays?: number; unfoldingDays?: number }) =>
+      customFetch(`/api/workspaces/${workspaceId}/tasks/${taskId}/linked-days`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: invalidateLinked,
+    onError: () => toast({ title: "Erro ao salvar os dias", variant: "destructive" }),
+  });
 
   const { data: approvalsData, isLoading } = useQuery<{ approvalMode: string; approvals: ApprovalItem[] }>({
     queryKey: approvalsKey,
@@ -139,9 +215,9 @@ export function ApprovalSection({
     mutationFn: (approverId: string) =>
       customFetch(`/api/workspaces/${workspaceId}/tasks/${taskId}/approvals`, {
         method: "POST",
-        body: JSON.stringify({ approverId }),
+        body: JSON.stringify({ approverId, activationDays: linked?.approvalDays }),
       }),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: approvalsKey }); invalidateMap(); },
+    onSuccess: invalidateLinked,
     onError: () => toast({ title: "Erro ao adicionar aprovador", variant: "destructive" }),
   });
 
@@ -150,7 +226,7 @@ export function ApprovalSection({
       customFetch(`/api/workspaces/${workspaceId}/tasks/${taskId}/approvals/${approvalTaskId}`, {
         method: "DELETE",
       }),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: approvalsKey }); invalidateMap(); },
+    onSuccess: invalidateLinked,
     onError: () => toast({ title: "Erro ao remover aprovador", variant: "destructive" }),
   });
 
@@ -160,7 +236,7 @@ export function ApprovalSection({
         method: "PUT",
         body: JSON.stringify({ orderedIds }),
       }),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: approvalsKey }); invalidateMap(); },
+    onSuccess: invalidateLinked,
   });
 
   const patchModeMut = useMutation({
@@ -169,7 +245,7 @@ export function ApprovalSection({
         method: "PATCH",
         body: JSON.stringify({ approvalMode: mode }),
       }),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: approvalsKey }); invalidateMap(); },
+    onSuccess: invalidateLinked,
   });
 
   const sensors = useSensors(
@@ -204,9 +280,27 @@ export function ApprovalSection({
 
   if (isLoading) return null;
 
+  const unfolding = linked?.unfolding ?? null;
+  const canUnfold = !!linked?.canUnfold && !unfolding;
+
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
+      {linked?.unfoldedFrom && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground lowercase">
+          <Layers className="w-3.5 h-3.5" />
+          <span>desdobramento de</span>
+          <button
+            type="button"
+            onClick={() => openTask(linked.unfoldedFrom!.id)}
+            className="inline-flex items-center gap-0.5 text-foreground hover:text-primary underline-offset-2 hover:underline normal-case truncate max-w-[60%]"
+            title="Abrir tarefa original"
+          >
+            {linked.unfoldedFrom.title}
+            <ArrowUpRight className="w-3 h-3 shrink-0" />
+          </button>
+        </div>
+      )}
+      <div className="flex items-center gap-2 flex-wrap">
         {approvals.length < MAX_APPROVERS && (
           <div className="relative" ref={menuRef}>
             <button
@@ -245,6 +339,18 @@ export function ApprovalSection({
               </div>
             )}
           </div>
+        )}
+        {canUnfold && (
+          <button
+            type="button"
+            onClick={() => createUnfoldingMut.mutate()}
+            disabled={createUnfoldingMut.isPending}
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-primary transition-colors px-2 py-1 rounded-lg hover:bg-muted disabled:opacity-50"
+            title="Criar a tarefa de desdobramento (demais formatos), ligada a esta"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span className="lowercase">criar demais formatos +</span>
+          </button>
         )}
       </div>
 
@@ -293,6 +399,61 @@ export function ApprovalSection({
               </button>
             </div>
           )}
+
+          <div className="flex items-center gap-2 text-[11px] text-muted-foreground lowercase">
+            <span>prazo da aprovação:</span>
+            <DaysInput
+              value={linked?.approvalDays ?? 2}
+              ariaLabel="dias para aprovação"
+              disabled={linkedDaysMut.isPending}
+              onCommit={(n) => linkedDaysMut.mutate({ approvalDays: n })}
+            />
+            <span>{(linked?.approvalDays ?? 2) === 1 ? "dia" : "dias"} após ficar pronta para fazer</span>
+          </div>
+        </div>
+      )}
+
+      {unfolding && (
+        <div className="rounded-xl border border-border px-3 py-2 space-y-1.5">
+          <div className="flex items-center gap-2 text-xs">
+            <Layers className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+            <button
+              type="button"
+              onClick={() => openTask(unfolding.id)}
+              className="inline-flex items-center gap-0.5 text-foreground hover:text-primary hover:underline underline-offset-2 truncate text-left min-w-0"
+              title="Abrir tarefa de desdobramento"
+            >
+              <span className="truncate">{unfolding.title}</span>
+              <ArrowUpRight className="w-3 h-3 shrink-0" />
+            </button>
+            <span className="ml-auto text-[11px] text-muted-foreground lowercase shrink-0">
+              {getStatusLabel(unfolding.status)}
+              {unfolding.dueDate ? ` · até ${formatDueDate(unfolding.dueDate)}` : ""}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm("Remover a tarefa de desdobramento?")) deleteUnfoldingMut.mutate();
+              }}
+              className="text-muted-foreground hover:text-destructive shrink-0"
+              title="Remover desdobramento"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-muted-foreground lowercase">
+            <span>prazo do desdobramento:</span>
+            <DaysInput
+              value={linked?.unfoldingDays ?? 2}
+              ariaLabel="dias para desdobramento"
+              disabled={linkedDaysMut.isPending}
+              onCommit={(n) => linkedDaysMut.mutate({ unfoldingDays: n })}
+            />
+            <span>
+              {(linked?.unfoldingDays ?? 2) === 1 ? "dia" : "dias"}
+              {approvals.length > 0 ? " após o prazo da aprovação" : " após ficar pronta para fazer"}
+            </span>
+          </div>
         </div>
       )}
     </div>

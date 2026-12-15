@@ -41,6 +41,9 @@ export const TaskPriority = {
 
 /**
  * Modalidade de prazo de uma tarefa.
+- `ativacao`: "ativação + dias" — o prazo é a data em que a tarefa fica
+  "pronta para fazer" (in_progress) + activationDays; recalculado a cada
+  nova ativação.
 - `ate`: só dueDate (fazer até).
 - `entre`: janela [startAt, dueDate] (fazer entre).
 - `em`: dia pontual (startAt === dueDate).
@@ -56,6 +59,7 @@ export const ScheduleMode = {
   em: "em",
   sem_prazo: "sem_prazo",
   urgente: "urgente",
+  ativacao: "ativacao",
 } as const;
 
 export type CardVisualStatus =
@@ -331,6 +335,13 @@ export interface TaskResponse {
   dueDate?: string | null;
   startAt?: string | null;
   scheduleMode?: ScheduleMode;
+  /**
+   * Dias somados à data de ativação (modalidade `ativacao`).
+   * @minimum 0
+   */
+  activationDays?: number | null;
+  /** Desdobramento ("criar demais formatos") — id da tarefa original. */
+  unfoldedFromTaskId?: string | null;
   priority: TaskPriority;
   status: TaskStatus;
   completedAt?: string | null;
@@ -364,6 +375,11 @@ export interface CreateTaskRequest {
   dueDate?: string | null;
   startAt?: string | null;
   scheduleMode?: ScheduleMode;
+  /**
+   * Dias somados à data de ativação (modalidade `ativacao`).
+   * @minimum 0
+   */
+  activationDays?: number | null;
   priority?: TaskPriority;
 }
 
@@ -379,6 +395,11 @@ export interface UpdateTaskDetailsRequest {
   dueDate?: string | null;
   startAt?: string | null;
   scheduleMode?: ScheduleMode;
+  /**
+   * Dias somados à data de ativação (modalidade `ativacao`).
+   * @minimum 0
+   */
+  activationDays?: number | null;
   priority?: TaskPriority;
 }
 
@@ -395,6 +416,11 @@ export interface TaskWithContextResponse {
   dueDate?: string | null;
   startAt?: string | null;
   scheduleMode?: ScheduleMode;
+  /**
+   * Dias somados à data de ativação (modalidade `ativacao`).
+   * @minimum 0
+   */
+  activationDays?: number | null;
   priority: TaskPriority;
   status: TaskStatus;
   completedAt?: string | null;
