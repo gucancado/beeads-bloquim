@@ -15,6 +15,7 @@ import {
   getApprovalChainInfo,
   computeTerminalCardId,
 } from "./approvalChainService";
+import { cascadeUnfoldingStatus, syncLinkedDeadlines } from "./linkedTasksService";
 import { recordTaskActivity } from "./taskActivitiesService";
 
 export interface ApprovalDecisionResult {
@@ -271,6 +272,7 @@ export async function approveApprovalTask(
     }
   }
 
+  if (approvalTask.parentTaskId) await syncLinkedDeadlines(approvalTask.parentTaskId);
   return { updated };
 }
 
@@ -417,6 +419,10 @@ export async function rejectApprovalTask(
       },
       source,
     });
+
+    // Original voltou para "pronta para fazer": desdobramento fica aguardando.
+    await cascadeUnfoldingStatus(approvalTask.parentTaskId, "in_progress", actorId, source);
+    await syncLinkedDeadlines(approvalTask.parentTaskId);
   }
 
   return { updated };

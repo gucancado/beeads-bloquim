@@ -4,6 +4,7 @@ import { db } from "@workspace/db";
 import { tasks, cards, maps, workspaces, workspaceMembers, users, taskActivities, taskComments, subtasks, attachments } from "@workspace/db/schema";
 import type { RecurrenceConfig } from "@workspace/db/schema";
 import { eq, and, or, asc, sql, inArray, isNull, count, not, ne, gte, lt, desc } from "drizzle-orm";
+import { notLinkedDraft } from "../lib/linkedFilters";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAuth, AuthRequest } from "../middlewares/auth";
 import { requireStorage } from "../lib/featureFlags";
@@ -14,7 +15,7 @@ import { encodeCursor, decodeCursor } from "../lib/keysetCursor";
 
 const log = logger.child({ module: "myTasks" });
 import { computeOverdue } from "../lib/overdue";
-import { resolveSchedule, type ScheduleMode } from "../lib/scheduleMode";
+import { resolveSchedule, SCHEDULE_MODES, type ScheduleMode } from "../lib/scheduleMode";
 import { tryActivateTask } from "../services/taskActivation";
 import { safeApplyOrderRules } from "../services/calendarOrderService";
 import { calculateNextDueDateInFuture } from "../lib/recurrence";
@@ -330,7 +331,7 @@ router.get("/", requireAuth, async (req: AuthRequest, res) => {
         workspaceId ? eq(tasks.workspaceId, workspaceId) : undefined,
         buildStatusFilter(),
         buildAssigneeFilter(),
-        not(and(eq(tasks.isApprovalTask, true), eq(tasks.status, "draft"))),
+        notLinkedDraft(),
         ...filterConds,
         cursorCond,
       )
@@ -388,7 +389,8 @@ const createStandaloneTaskSchema = z.object({
   description: z.string().nullable().optional(),
   dueDate: z.string().nullable().optional(),
   startAt: z.string().nullable().optional(),
-  scheduleMode: z.enum(["ate", "entre", "em", "sem_prazo", "urgente"]).optional(),
+  scheduleMode: z.enum(SCHEDULE_MODES).optional(),
+  activationDays: z.number().int().min(0).max(365).nullable().optional(),
   priority: z.enum(["low", "medium", "high", "critical"]).optional().default("medium"),
   isRecurring: z.boolean().optional(),
   recurrenceConfig: recurrenceConfigSchema.nullable().optional(),
@@ -417,6 +419,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
     dueDate: sched.value.dueDate,
     startAt: sched.value.startAt,
     scheduleMode: sched.value.scheduleMode,
+    activationDays: parsed.data.activationDays ?? null,
     priority,
     status: "draft",
     overdue: overdueValue,
@@ -446,7 +449,8 @@ const updateStandaloneTaskSchema = z.object({
   description: z.string().nullable().optional(),
   dueDate: z.string().nullable().optional(),
   startAt: z.string().nullable().optional(),
-  scheduleMode: z.enum(["ate", "entre", "em", "sem_prazo", "urgente"]).optional(),
+  scheduleMode: z.enum(SCHEDULE_MODES).optional(),
+  activationDays: z.number().int().min(0).max(365).nullable().optional(),
   priority: z.enum(["low", "medium", "high", "critical"]).optional(),
   isRecurring: z.boolean().optional(),
   recurrenceConfig: recurrenceConfigSchema.nullable().optional(),

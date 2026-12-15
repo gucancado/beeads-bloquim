@@ -16,5 +16,10 @@ export interface UpdateTaskDetailsRequest {
   dueDate?: Date | null;
   startAt?: Date | null;
   scheduleMode?: ScheduleMode;
+  /**
+   * Dias somados à data de ativação (modalidade `ativacao`).
+   * @minimum 0
+   */
+  activationDays?: number | null;
   priority?: TaskPriority;
 }

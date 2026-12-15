@@ -92,7 +92,7 @@ export function getNodeColors(status: string): NodeColors {
   }
 }
 
-export type ScheduleModeValue = "ate" | "entre" | "em" | "sem_prazo" | "urgente";
+export type ScheduleModeValue = "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao";
 export type SchedulePatch = { scheduleMode?: ScheduleModeValue; startAt?: string | null; dueDate?: string | null };
 
 export interface TaskCardData {
@@ -246,14 +246,14 @@ export default function TaskCardBody({
 
   const handleAssigneeChange = (userId: string) => onAssigneeChange(userId);
 
-  const serverScheduleMode = (data.taskScheduleMode ?? "ate") as "ate" | "entre" | "em" | "sem_prazo" | "urgente";
+  const serverScheduleMode = (data.taskScheduleMode ?? "ate") as "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao";
   // Local override: lets the user switch to "entre"/"em" before the dates
   // are filled. Cleared once the server's mode catches up.
-  const [pendingMode, setPendingMode] = useState<"ate" | "entre" | "em" | "sem_prazo" | "urgente" | null>(null);
+  const [pendingMode, setPendingMode] = useState<"ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao" | null>(null);
   useEffect(() => {
     if (pendingMode && serverScheduleMode === pendingMode) setPendingMode(null);
   }, [serverScheduleMode, pendingMode]);
-  const currentScheduleMode: "ate" | "entre" | "em" | "sem_prazo" | "urgente" = pendingMode ?? serverScheduleMode;
+  const currentScheduleMode: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao" = pendingMode ?? serverScheduleMode;
   const scheduleEditing = editingNoPrazo || pendingMode !== null;
   // Emite só em transição (sem `false` inicial nem reemissão por callback
   // inline); ao desmontar no meio da edição, fecha com `false`.
@@ -288,7 +288,7 @@ export default function TaskCardBody({
     }
     const isoDate = val + "T12:00:00.000Z";
     if (!pendingMode && data.taskDueDate && data.taskDueDate.slice(0, 10) === val) return;
-    const apiData: { dueDate: string; startAt?: string | null; scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" } = { dueDate: isoDate };
+    const apiData: { dueDate: string; startAt?: string | null; scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao" } = { dueDate: isoDate };
     if (currentScheduleMode === "em") {
       apiData.startAt = isoDate;
     }
@@ -298,8 +298,8 @@ export default function TaskCardBody({
     onSchedulePatch(apiData);
   };
 
-  const handleScheduleModeChange = (next: "ate" | "entre" | "em" | "sem_prazo" | "urgente") => {
-    if (next === currentScheduleMode) return;
+  const handleScheduleModeChange = (next: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao") => {
+    if (next === currentScheduleMode || next === "ativacao") return;
     // Persist immediately when the mode is fully specifiable from existing
     // data; otherwise switch only the local UI mode and let the date input
     // handler persist mode + dates atomically.
@@ -348,7 +348,7 @@ export default function TaskCardBody({
       onSchedulePatch({ scheduleMode: "entre", startAt: iso, dueDate: autoDueIso });
       return;
     }
-    const apiData: { startAt: string; scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" } = { startAt: iso };
+    const apiData: { startAt: string; scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao" } = { startAt: iso };
     if (pendingMode) {
       apiData.scheduleMode = pendingMode;
     }
@@ -634,7 +634,7 @@ export default function TaskCardBody({
                 <div className="flex items-center gap-1">
                   <select
                     value={currentScheduleMode}
-                    onChange={(e) => { e.stopPropagation(); handleScheduleModeChange(e.target.value as "ate" | "entre" | "em" | "sem_prazo" | "urgente"); }}
+                    onChange={(e) => { e.stopPropagation(); handleScheduleModeChange(e.target.value as "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao"); }}
                     onClick={(e) => e.stopPropagation()}
                     onDoubleClick={(e) => e.stopPropagation()}
                     className="nodrag text-[10px] bg-card border border-border rounded-lg px-1.5 py-0.5 outline-none cursor-pointer"
@@ -645,6 +645,8 @@ export default function TaskCardBody({
                     <option value="entre">fazer entre</option>
                     <option value="em">fazer em</option>
                     <option value="sem_prazo">sem prazo</option>
+                    {/* "ativação + dias" se configura no modal (precisa dos dias); aqui só aparece. */}
+                    {currentScheduleMode === "ativacao" && <option value="ativacao" disabled>ativação + dias</option>}
                   </select>
                   {currentScheduleMode === "entre" && (
                     <DatePickerPopover

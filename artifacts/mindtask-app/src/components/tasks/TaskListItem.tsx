@@ -46,7 +46,9 @@ export interface TaskListItemData {
   priority: string;
   dueDate?: string | null;
   startAt?: string | null;
-  scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | null;
+  scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao" | null;
+  /** Dias após a ativação (modalidade "ativação + dias"). */
+  activationDays?: number | null;
   overdue?: boolean;
   completedAt?: string | null;
   // "Bloqueada desde": último evento status_changed→blocked (activity log),
@@ -86,7 +88,7 @@ interface Props {
 
 const STATUS_OPTIONS = TASK_STATUS_ORDER;
 
-type ScheduleMode = "ate" | "entre" | "em" | "sem_prazo" | "urgente";
+type ScheduleMode = "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao";
 
 /**
  * Texto da célula de prazo: "até X" / "entre X e Y" / "em X" / "sem prazo" /
@@ -94,10 +96,12 @@ type ScheduleMode = "ate" | "entre" | "em" | "sem_prazo" | "urgente";
  * Em "fazer em", palavra relativa aparece sozinha ("hoje", "sexta") porque
  * "em hoje" não é português; só data numérica ganha o "em".
  */
-function scheduleLabel(mode: ScheduleMode, startAt: string | null | undefined, dueDate: string | null | undefined): string {
+function scheduleLabel(mode: ScheduleMode, startAt: string | null | undefined, dueDate: string | null | undefined, activationDays?: number | null): string {
   const due = dueDate ? formatDueDate(dueDate) : null;
   const start = startAt ? formatDueDate(startAt) : null;
   switch (mode) {
+    // "ativação + dias": mostra o prazo quando já calculado/projetado.
+    case "ativacao": return due ? `até ${due}` : `ativação + ${activationDays ?? 0}d`;
     case "sem_prazo": return "sem prazo";
     case "urgente": return "urgente";
     case "entre": return `entre ${start ?? "…"} e ${due ?? "…"}`;
@@ -136,7 +140,7 @@ export function TaskListItem({
   const [statusOpen, setStatusOpen] = useState(false);
   const [assigneeOpen, setAssigneeOpen] = useState(false);
   const [savingField, setSavingField] = useState<string | null>(null);
-  const [pendingMode, setPendingMode] = useState<"ate" | "entre" | "em" | "sem_prazo" | "urgente" | null>(null);
+  const [pendingMode, setPendingMode] = useState<"ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao" | null>(null);
   const effectiveMode = pendingMode ?? (localTask.scheduleMode ?? "ate");
   useEffect(() => {
     if (pendingMode && localTask.scheduleMode === pendingMode) setPendingMode(null);
@@ -198,7 +202,7 @@ export function TaskListItem({
     }
     setLocalTask(prev => ({ ...prev, dueDate: iso }));
     setSavingField("dueDate");
-    const body: { dueDate: string | null; startAt?: string | null; scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" } = { dueDate: iso };
+    const body: { dueDate: string | null; startAt?: string | null; scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao" } = { dueDate: iso };
     if (effectiveMode === "em") body.startAt = iso;
     if (pendingMode) body.scheduleMode = pendingMode;
     patchTask(body).finally(() => setSavingField(null));
@@ -238,14 +242,14 @@ export function TaskListItem({
     }
     setLocalTask(prev => ({ ...prev, startAt: iso }));
     setSavingField("startAt");
-    const body: { startAt: string | null; scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" } = {
+    const body: { startAt: string | null; scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao" } = {
       startAt: iso,
     };
     if (pendingMode) body.scheduleMode = pendingMode;
     patchTask(body).finally(() => setSavingField(null));
   };
 
-  const handleModalitySelect = (next: "ate" | "entre" | "em" | "sem_prazo" | "urgente") => {
+  const handleModalitySelect = (next: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao") => {
     if (next === effectiveMode) return;
     if (next === "sem_prazo" || next === "urgente") {
       setPendingMode(null);
@@ -486,7 +490,7 @@ export function TaskListItem({
     // O texto inteiro ("até X", "entre X e Y", "em X", "sem prazo", "urgente")
     // é o gatilho de um único popover de configuração: modalidade + calendário(s)
     // + atalhos hoje/amanhã. Os handlers de persistência são os mesmos de antes.
-    const label = scheduleLabel(effectiveMode, localTask.startAt, localTask.dueDate);
+    const label = scheduleLabel(effectiveMode, localTask.startAt, localTask.dueDate, localTask.activationDays);
     const saving = savingField === "dueDate" || savingField === "startAt" || savingField === "scheduleMode";
     const tone = effectiveMode === "urgente"
       ? "rounded-full px-2 py-0.5 text-[11px] font-semibold bg-red-100 text-red-700 border border-red-300 hover:bg-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/60"

@@ -1,4 +1,4 @@
-export type ScheduleModeValue = "ate" | "entre" | "em" | "sem_prazo" | "urgente";
+export type ScheduleModeValue = "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao";
 
 /**
  * Whether the schedule (mode + dates) is in a saveable state. Used to gate

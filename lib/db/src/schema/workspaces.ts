@@ -31,6 +31,10 @@ export const workspaceMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: workspaceRoleEnum("role").notNull().default("executor"),
+    /** Último nº de dias de aprovação usado por este membro neste workspace. */
+    lastApprovalDays: integer("last_approval_days"),
+    /** Último nº de dias de desdobramento usado por este membro neste workspace. */
+    lastUnfoldingDays: integer("last_unfolding_days"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [

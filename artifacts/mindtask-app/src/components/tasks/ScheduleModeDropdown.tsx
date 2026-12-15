@@ -17,6 +17,20 @@ export const SCHEDULE_MODE_OPTIONS: { value: ScheduleModeValue; label: string }[
 ];
 
 /**
+ * "ativação + dias": prazo calculado quando a tarefa fica "pronta para fazer".
+ * Só o modal de detalhe oferece (precisa do campo de dias); as listas apenas
+ * exibem.
+ */
+export const ACTIVATION_MODE_OPTION: { value: ScheduleModeValue; label: string } = {
+  value: "ativacao",
+  label: "ativação + dias",
+};
+
+function optionsFor(includeActivation?: boolean) {
+  return includeActivation ? [...SCHEDULE_MODE_OPTIONS, ACTIVATION_MODE_OPTION] : SCHEDULE_MODE_OPTIONS;
+}
+
+/**
  * Lista crua das modalidades. Usada dentro do dropdown e, direto no popover de
  * prazo, quando a modalidade atual não tem data (urgente / sem prazo) — aí não
  * há calendário pra mostrar e a caixa de seleção seria um clique a mais.
@@ -24,13 +38,15 @@ export const SCHEDULE_MODE_OPTIONS: { value: ScheduleModeValue; label: string }[
 export function ScheduleModeOptionList({
   value,
   onChange,
+  includeActivation,
 }: {
   value: ScheduleModeValue;
   onChange: (next: ScheduleModeValue) => void;
+  includeActivation?: boolean;
 }) {
   return (
     <>
-      {SCHEDULE_MODE_OPTIONS.map(opt => {
+      {optionsFor(includeActivation).map(opt => {
         const isCurrent = opt.value === value;
         return (
           <button
@@ -52,12 +68,14 @@ export function ScheduleModeOptionList({
 export function ScheduleModeDropdown({
   value,
   onChange,
+  includeActivation,
 }: {
   value: ScheduleModeValue;
   onChange: (next: ScheduleModeValue) => void;
+  includeActivation?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const current = SCHEDULE_MODE_OPTIONS.find(o => o.value === value);
+  const current = optionsFor(true).find(o => o.value === value);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -73,6 +91,7 @@ export function ScheduleModeDropdown({
       )} />
       <PopoverContent align="start" className="p-1 rounded-xl min-w-[140px]">
         <ScheduleModeOptionList
+          includeActivation={includeActivation}
           value={value}
           onChange={(next) => {
             onChange(next);

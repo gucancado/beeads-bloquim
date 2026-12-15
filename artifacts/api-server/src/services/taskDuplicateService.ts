@@ -1,3 +1,4 @@
+import { createUnfolding } from "./linkedTasksService";
 import { db } from "@workspace/db";
 import {
   tasks,
@@ -180,6 +181,8 @@ export async function duplicateTask(
           assignedTo: approvalTask.assignedTo,
           priority: "medium",
           status: "draft",
+          scheduleMode: approvalTask.scheduleMode === "ativacao" ? "ativacao" : "sem_prazo",
+          activationDays: approvalTask.scheduleMode === "ativacao" ? approvalTask.activationDays : null,
           isApprovalTask: true,
           parentTaskId: newTask.id,
           approvalOrder: approvalTask.approvalOrder,
@@ -242,6 +245,18 @@ export async function duplicateTask(
 
     return { newTask, newTaskCardId };
   });
+
+  // Desdobramento ("criar demais formatos") acompanha a cópia, com os mesmos dias.
+  const [originalUnfolding] = await db
+    .select({ activationDays: tasks.activationDays })
+    .from(tasks)
+    .where(eq(tasks.unfoldedFromTaskId, taskId))
+    .limit(1);
+  if (originalUnfolding) {
+    await createUnfolding(workspaceId, result.newTask.id, actorId, {
+      activationDays: originalUnfolding.activationDays ?? undefined,
+    });
+  }
 
   return {
     status: 201,

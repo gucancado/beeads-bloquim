@@ -3,6 +3,7 @@
 // score = 100 − Σ deduções, piso 0. Sempre retorna os 6 sinais (deduction 0
 // quando saudável). Thresholds fixos: 7d (stale/urgente), 14d (blocked), 90d (cauda).
 import { and, asc, eq, inArray, isNull, ne, not, sql } from "drizzle-orm";
+import { notLinkedDraft } from "./linkedFilters";
 import type { db as Db } from "@workspace/db";
 import { tasks } from "@workspace/db/schema";
 
@@ -27,7 +28,7 @@ const OPEN = ["pending", "in_progress", "blocked"] as const;
 const ACTIVE = ["pending", "in_progress"] as const;
 
 export async function computeHealth(db: typeof Db, workspaceId: string): Promise<HealthResult> {
-  const notApprovalDraft = not(and(eq(tasks.isApprovalTask, true), eq(tasks.status, "draft")));
+  const notApprovalDraft = notLinkedDraft();
   const base = and(eq(tasks.workspaceId, workspaceId), notApprovalDraft, ne(tasks.status, "draft"));
   const lastActivity = sql`COALESCE((SELECT MAX(a.created_at) FROM task_activities a WHERE a.task_id = ${tasks.id}), ${tasks.createdAt})`;
 

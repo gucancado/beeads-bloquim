@@ -1563,9 +1563,12 @@ components:
 
     ScheduleMode:
       type: string
-      enum: [ate, entre, em, sem_prazo, urgente]
+      enum: [ate, entre, em, sem_prazo, urgente, ativacao]
       description: |
         Modalidade de prazo de uma tarefa.
+        - `ativacao`: "ativação + dias" — o prazo é a data em que a tarefa fica
+          "pronta para fazer" (in_progress) + activationDays; recalculado a cada
+          nova ativação.
         - `ate`: só dueDate (fazer até).
         - `entre`: janela [startAt, dueDate] (fazer entre).
         - `em`: dia pontual (startAt === dueDate).
@@ -2019,6 +2022,11 @@ components:
           nullable: true
         scheduleMode:
           $ref: "#/components/schemas/ScheduleMode"
+        activationDays:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Dias somados à data de ativação (modalidade `ativacao`).
         priority:
           $ref: "#/components/schemas/TaskPriority"
       required: [title]
@@ -2055,6 +2063,11 @@ components:
           nullable: true
         scheduleMode:
           $ref: "#/components/schemas/ScheduleMode"
+        activationDays:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Dias somados à data de ativação (modalidade `ativacao`).
         priority:
           $ref: "#/components/schemas/TaskPriority"
 
@@ -2102,6 +2115,16 @@ components:
           nullable: true
         scheduleMode:
           $ref: "#/components/schemas/ScheduleMode"
+        activationDays:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Dias somados à data de ativação (modalidade `ativacao`).
+        unfoldedFromTaskId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Desdobramento ("criar demais formatos") — id da tarefa original.
         priority:
           $ref: "#/components/schemas/TaskPriority"
         status:
@@ -2159,6 +2182,11 @@ components:
           nullable: true
         scheduleMode:
           $ref: "#/components/schemas/ScheduleMode"
+        activationDays:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Dias somados à data de ativação (modalidade `ativacao`).
         priority:
           $ref: "#/components/schemas/TaskPriority"
         status:

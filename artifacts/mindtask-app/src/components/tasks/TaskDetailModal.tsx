@@ -42,6 +42,7 @@ import { useTaskDetailForm } from "@/components/tasks/useTaskDetailForm";
 import { RecurrencePopover } from "@/components/tasks/RecurrencePopover";
 import { ScheduleModeDropdown } from "@/components/tasks/ScheduleModeDropdown";
 import { canPersistScheduleMode } from "@/lib/scheduleMode";
+import { ActivationDaysField } from "@/components/tasks/ActivationDaysField";
 
 interface TaskResponseExtended extends TaskResponse {
   overdue?: boolean;
@@ -70,6 +71,9 @@ interface WorkspaceTask {
   parentApprovalStatus?: string | null;
   isRecurring?: boolean;
   recurrenceConfig?: RecurrenceConfig | null;
+  activationDays?: number | null;
+  activationOffsetDays?: number | null;
+  unfoldedFromTaskId?: string | null;
 }
 
 interface UpdateTaskPayload {
@@ -80,7 +84,8 @@ interface UpdateTaskPayload {
   priority?: string;
   dueDate?: string | null;
   startAt?: string | null;
-  scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente";
+  scheduleMode?: "ate" | "entre" | "em" | "sem_prazo" | "urgente" | "ativacao";
+  activationDays?: number | null;
   isRecurring?: boolean;
   recurrenceConfig?: RecurrenceConfig | null;
 }
@@ -247,6 +252,7 @@ export function TaskDetailModal({
     dueDate, setDueDate,
     startAt, setStartAt,
     scheduleMode, setScheduleMode,
+    activationDays, setActivationDays,
     status, setStatus,
     isRecurring, setIsRecurring,
     recurrenceConfig, setRecurrenceConfig,
@@ -307,6 +313,8 @@ export function TaskDetailModal({
     queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${effectiveWorkspaceId}/maps/${mapId}/cards/${cardId}`] });
     if (taskIdResolved) {
       queryClient.invalidateQueries({ queryKey: [`task-activities`, effectiveWorkspaceId, taskIdResolved] });
+      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${effectiveWorkspaceId}/tasks/${taskIdResolved}/linked`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${effectiveWorkspaceId}/tasks/${taskIdResolved}/approvals`] });
     }
   };
 
@@ -355,7 +363,7 @@ export function TaskDetailModal({
     );
   };
 
-  const saveCardTaskDetails = (overrides: { priority?: string; assignedTo?: string; ownerId?: string; dueDate?: string; startAt?: string; scheduleMode?: ScheduleModeValue } = {}) => {
+  const saveCardTaskDetails = (overrides: { priority?: string; assignedTo?: string; ownerId?: string; dueDate?: string; startAt?: string; scheduleMode?: ScheduleModeValue; activationDays?: number } = {}) => {
     if (!cardId || !mapId || !card?.task) return;
     const p = (overrides.priority ?? priority) as TaskPriority;
     const a = overrides.assignedTo ?? assignedTo;
@@ -371,6 +379,7 @@ export function TaskDetailModal({
       scheduleMode: m,
     };
     if (overrides.ownerId !== undefined) data.ownerId = overrides.ownerId;
+    if (m === "ativacao") data.activationDays = overrides.activationDays ?? activationDays;
     updateTaskDetailsMut.mutate(
       {
         workspaceId: effectiveWorkspaceId, mapId, cardId,
@@ -462,6 +471,9 @@ export function TaskDetailModal({
       } else {
         queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${wsId}/tasks/${taskId}`] });
         queryClient.invalidateQueries({ queryKey: [`task-activities`, wsId, taskId] });
+        // Aprovações e desdobramento mudam de status/prazo em cascata.
+        queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${wsId}/tasks/${taskId}/linked`] });
+        queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${wsId}/tasks/${taskId}/approvals`] });
       }
     },
     // The status pills are optimistic — put the previous status back when the
@@ -850,10 +862,19 @@ export function TaskDetailModal({
                         <div className="mb-1.5 flex items-center justify-start gap-2 flex-wrap">
                           <div className="flex items-center gap-1.5">
                             <ScheduleModeDropdown
+                              includeActivation
                               value={scheduleMode}
                               onChange={(next) => {
                                 setScheduleMode(next);
                                 markDirty();
+                                if (next === "ativacao") {
+                                  setStartAt("");
+                                  setDueDate("");
+                                  const body = { scheduleMode: next, activationDays };
+                                  if (isCardMode) saveCardTaskDetails({ scheduleMode: next, startAt: "", dueDate: "" });
+                                  else if (isEditing && resolvedTaskId) saveMutation.mutate({ body, taskId: resolvedTaskId, standalone: isStandalone, wsId: effectiveWorkspaceId });
+                                  return;
+                                }
                                 if (next === "sem_prazo" || next === "urgente") {
                                   setStartAt("");
                                   setDueDate("");
@@ -907,7 +928,20 @@ export function TaskDetailModal({
                             )}
                           </div>
                         </div>
-                        {scheduleMode !== "sem_prazo" && scheduleMode !== "urgente" && (
+                        {scheduleMode === "ativacao" && (
+                          <ActivationDaysField
+                            days={activationDays}
+                            offsetDays={isCardMode ? (card?.task as { activationOffsetDays?: number | null } | null | undefined)?.activationOffsetDays : task?.activationOffsetDays}
+                            dueDate={dueDate}
+                            onCommit={(n) => {
+                              setActivationDays(n);
+                              markDirty();
+                              if (isCardMode) saveCardTaskDetails({ scheduleMode: "ativacao", activationDays: n });
+                              else if (isEditing && resolvedTaskId) saveMutation.mutate({ body: { activationDays: n }, taskId: resolvedTaskId, standalone: isStandalone, wsId: effectiveWorkspaceId });
+                            }}
+                          />
+                        )}
+                        {scheduleMode !== "sem_prazo" && scheduleMode !== "urgente" && scheduleMode !== "ativacao" && (
                         <div className="flex items-center gap-1.5 w-[85%]">
                           {scheduleMode === "entre" && (
                             <>

@@ -40,6 +40,8 @@ function effectiveMode(
   nextDueDate: Date | null,
 ): ScheduleMode {
   if (nextDueDate === null) return "sem_prazo";
+  // "ativação + dias" não tem data própria para a recorrência projetar.
+  if (original.scheduleMode === "ativacao") return "ate";
   if (original.scheduleMode === "entre" && (!original.startAt || !original.dueDate)) {
     return "sem_prazo";
   }

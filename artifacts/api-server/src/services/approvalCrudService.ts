@@ -8,6 +8,12 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { computeOverdue } from "../lib/overdue";
+import { linkedChildStatus } from "../lib/linkedStatus";
+import {
+  getMemberLinkDefaults,
+  rememberLinkDays,
+  syncLinkedDeadlines,
+} from "./linkedTasksService";
 import {
   parseDateNoon,
   toVisualStatus,
@@ -33,17 +39,14 @@ type TaskStatus =
 export const MAX_APPROVERS = 3;
 
 /**
- * Initial status of a freshly-created approval task, derived from the parent
- * task's current status. Approval cards on a draft parent stay draft, on a
- * pending parent stay pending; otherwise they become in_progress.
+ * Status de uma tarefa de aprovação em função do status da tarefa original.
+ * Mesma regra do desdobramento — ver `linkedChildStatus`.
  *
- * Exported because it is also consumed by the (non-approval) bulk task
- * status update path in routes/workspaceTasks.ts.
+ * Exported because it is also consumed by the task status cascade
+ * (taskStatusService / cards.ts).
  */
 export function getApprovalTaskStatus(parentStatus: string): TaskStatus {
-  if (parentStatus === "draft") return "draft";
-  if (parentStatus === "pending") return "pending";
-  return "in_progress";
+  return linkedChildStatus(parentStatus);
 }
 
 /** Generic { status, body } envelope so route handlers stay one-liners. */
@@ -68,7 +71,8 @@ export interface ServiceResponse<T = unknown> {
 export async function addApprover(
   workspaceId: string,
   taskId: string,
-  input: { approverId: string; dueDate?: string | null },
+  input: { approverId: string; dueDate?: string | null; activationDays?: number },
+  actorId?: string,
 ): Promise<ServiceResponse> {
   const [parentTask] = await db
     .select()
@@ -88,7 +92,12 @@ export async function addApprover(
   const { approverId, dueDate } = input;
 
   const existing = await db
-    .select({ id: tasks.id, assignedTo: tasks.assignedTo })
+    .select({
+      id: tasks.id,
+      assignedTo: tasks.assignedTo,
+      scheduleMode: tasks.scheduleMode,
+      activationDays: tasks.activationDays,
+    })
     .from(tasks)
     .where(
       and(eq(tasks.parentTaskId, taskId), eq(tasks.isApprovalTask, true)),
@@ -140,8 +149,16 @@ export async function addApprover(
     : null;
 
   const approvalStatus = getApprovalTaskStatus(parentTask.status);
-  const dueDateValue =
-    dueDate !== undefined ? parseDateNoon(dueDate) : parentTask.dueDate ?? null;
+  // Modalidade "ativação + dias": dias explícitos > dias dos aprovadores que já
+  // existem > último valor do membro no workspace > 2. O prazo é projetado
+  // pelo linkedTasksService (ou calculado pelo trigger ao ativar).
+  const siblingDays = existing.find((t) => t.scheduleMode === "ativacao")?.activationDays;
+  const activationDays =
+    input.activationDays ??
+    siblingDays ??
+    (actorId ? (await getMemberLinkDefaults(workspaceId, actorId)).approvalDays : 2);
+  // Data explícita (MCP/legado) mantém o comportamento antigo: prazo fixo.
+  const dueDateValue = dueDate ? parseDateNoon(dueDate) : null;
 
   const [approvalTask] = await db
     .insert(tasks)
@@ -151,6 +168,8 @@ export async function addApprover(
       title: `aprovação: ${parentTask.title}`,
       assignedTo: approverId,
       dueDate: dueDateValue,
+      scheduleMode: dueDateValue ? "ate" : "ativacao",
+      activationDays: dueDateValue ? null : activationDays,
       priority: "medium",
       status: approvalStatus,
       isApprovalTask: true,
@@ -217,6 +236,16 @@ export async function addApprover(
     );
   }
 
+  if (actorId && input.activationDays !== undefined) {
+    await rememberLinkDays(workspaceId, actorId, { approvalDays: input.activationDays });
+  }
+  await syncLinkedDeadlines(taskId);
+  const [freshApproval] = await db
+    .select({ dueDate: tasks.dueDate, status: tasks.status, activationDays: tasks.activationDays })
+    .from(tasks)
+    .where(eq(tasks.id, approvalTask.id))
+    .limit(1);
+
   return {
     status: 201,
     body: {
@@ -225,7 +254,8 @@ export async function addApprover(
       status: approvalTask.status,
       approvalOrder: approvalTask.approvalOrder,
       approvalStatus: approvalTask.approvalStatus,
-      dueDate: approvalTask.dueDate,
+      dueDate: freshApproval?.dueDate ?? approvalTask.dueDate,
+      activationDays: freshApproval?.activationDays ?? approvalTask.activationDays,
       assignedTo: approvalTask.assignedTo,
       approverName: approverMember.name,
       approverAvatarUrl: approverMember.avatarUrl,
@@ -370,6 +400,7 @@ export async function deleteApprover(
     }
   }
 
+  await syncLinkedDeadlines(taskId);
   return { status: 200, body: { success: true } };
 }
 
@@ -460,6 +491,7 @@ export async function reorderApprovals(
     );
   }
 
+  await syncLinkedDeadlines(taskId);
   return { status: 200, body: { success: true } };
 }
 
@@ -517,5 +549,6 @@ export async function setApprovalMode(
     );
   }
 
+  await syncLinkedDeadlines(taskId);
   return { status: 200, body: updated };
 }

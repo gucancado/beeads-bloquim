@@ -22,6 +22,11 @@ export interface TaskWithContextResponse {
   dueDate?: Date | null;
   startAt?: Date | null;
   scheduleMode?: ScheduleMode;
+  /**
+   * Dias somados à data de ativação (modalidade `ativacao`).
+   * @minimum 0
+   */
+  activationDays?: number | null;
   priority: TaskPriority;
   status: TaskStatus;
   completedAt?: Date | null;

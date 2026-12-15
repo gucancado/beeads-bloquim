@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { tasks, cards, maps, workspaces, workspaceMembers, users, subtasks, taskActivities, cardConnections, taskComments, attachments } from "@workspace/db/schema";
 import type { RecurrenceConfig } from "@workspace/db/schema";
 import { eq, and, isNull, or, inArray, asc, sql, count, desc, isNotNull, not, ne, gte, lt } from "drizzle-orm";
+import { notLinkedDraft } from "../lib/linkedFilters";
 import { alias } from "drizzle-orm/pg-core";
 import { requireAuth, AuthRequest } from "../middlewares/auth";
 import { logger } from "../lib/logger";
@@ -11,7 +12,7 @@ const log = logger.child({ module: "workspaceTasks" });
 import { requireWorkspaceRole } from "../middlewares/permissions";
 import { z } from "zod";
 import { computeOverdue } from "../lib/overdue";
-import { resolveSchedule, type ScheduleMode } from "../lib/scheduleMode";
+import { resolveSchedule, SCHEDULE_MODES, type ScheduleMode } from "../lib/scheduleMode";
 import { tryActivateTask } from "../services/taskActivation";
 import { safeApplyOrderRules } from "../services/calendarOrderService";
 import { calculateNextDueDate } from "../lib/recurrence";
@@ -58,6 +59,13 @@ import {
 } from "../services/taskSubtasksService";
 import { duplicateTask } from "../services/taskDuplicateService";
 import { patchTaskStatus } from "../services/taskStatusService";
+import {
+  createUnfolding,
+  deleteUnfolding,
+  getLinkedInfo,
+  setLinkedDays,
+  syncLinkedDeadlinesAround,
+} from "../services/linkedTasksService";
 import { parseSinceParam, parseUntilParam } from "../lib/queryDates";
 import { encodeCursor, decodeCursor } from "../lib/keysetCursor";
 import { computeHealth } from "../lib/workspaceHealth";
@@ -94,7 +102,7 @@ router.get("/counts", requireAuth, requireWorkspaceRole(["admin", "editor", "exe
       and(
         eq(tasks.workspaceId, workspaceId),
         buildAssigneeFilter(),
-        not(and(eq(tasks.isApprovalTask, true), eq(tasks.status, "draft"))),
+        notLinkedDraft(),
       )
     )
     .groupBy(tasks.status);
@@ -123,7 +131,7 @@ router.get("/stats", requireAuth, requireWorkspaceRole(["admin", "editor", "exec
     return;
   }
 
-  const notApprovalDraft = not(and(eq(tasks.isApprovalTask, true), eq(tasks.status, "draft")));
+  const notApprovalDraft = notLinkedDraft();
   const baseWhere = and(eq(tasks.workspaceId, workspaceId), notApprovalDraft);
   const openOnly = inArray(tasks.status, ["pending", "in_progress", "blocked"]);
   const activeOnly = not(inArray(tasks.status, ["completed", "blocked", "draft"]));
@@ -440,7 +448,7 @@ router.get("/", requireAuth, requireWorkspaceRole(["admin", "editor", "executor"
         eq(tasks.workspaceId, workspaceId),
         statuses.length > 0 ? inArray(tasks.status, statuses) : undefined,
         buildAssigneeFilter(),
-        not(and(eq(tasks.isApprovalTask, true), eq(tasks.status, "draft"))),
+        notLinkedDraft(),
         ...filterConds,
         cursorCond,
       )
@@ -499,7 +507,8 @@ const createTaskSchema = z.object({
   assignedTo: z.string().uuid().nullable().optional(),
   dueDate: z.string().nullable().optional(),
   startAt: z.string().nullable().optional(),
-  scheduleMode: z.enum(["ate", "entre", "em", "sem_prazo", "urgente"]).optional(),
+  scheduleMode: z.enum(SCHEDULE_MODES).optional(),
+  activationDays: z.number().int().min(0).max(365).nullable().optional(),
   priority: z.enum(["low", "medium", "high", "critical"]).optional(),
   isRecurring: z.boolean().optional(),
   recurrenceConfig: recurrenceConfigSchema.nullable().optional(),
@@ -539,6 +548,7 @@ router.post("/", requireAuth, requireWorkspaceRole(["admin", "editor", "executor
       dueDate: sched.value.dueDate,
       startAt: sched.value.startAt,
       scheduleMode: sched.value.scheduleMode,
+      activationDays: parsed.data.activationDays ?? null,
       priority: priority ?? "medium",
       status: "draft",
       overdue: overdueValue,
@@ -740,6 +750,7 @@ router.patch("/:taskId", requireAuth, requireWorkspaceRole(["admin", "editor", "
     updateData.scheduleMode = sched.value.scheduleMode;
   }
   if (parsed.data.priority !== undefined) updateData.priority = parsed.data.priority;
+  if ("activationDays" in parsed.data) updateData.activationDays = parsed.data.activationDays ?? null;
   // Invariant: tasks linked to a plan (mapId) cannot be recurring
   const effectiveMapId = existing.mapId;
   if (effectiveMapId) {
@@ -760,6 +771,9 @@ router.patch("/:taskId", requireAuth, requireWorkspaceRole(["admin", "editor", "
 
   if (touchesSchedule) {
     await tryActivateTask(taskId);
+  }
+  if (touchesSchedule || "activationDays" in parsed.data) {
+    await syncLinkedDeadlinesAround(updated);
   }
 
   const becameUrgent = updated.scheduleMode === "urgente" && existing.scheduleMode !== "urgente";
@@ -1221,6 +1235,8 @@ router.get("/:taskId/approvals", requireAuth, requireWorkspaceRole(["admin", "ed
       approvalOrder: tasks.approvalOrder,
       approvalStatus: tasks.approvalStatus,
       dueDate: tasks.dueDate,
+      scheduleMode: tasks.scheduleMode,
+      activationDays: tasks.activationDays,
       assignedTo: tasks.assignedTo,
       approverName: users.name,
       approverAvatarUrl: users.avatarUrl,
@@ -1239,6 +1255,7 @@ router.get("/:taskId/approvals", requireAuth, requireWorkspaceRole(["admin", "ed
 const addApproverSchema = z.object({
   approverId: z.string().uuid(),
   dueDate: z.string().nullable().optional(),
+  activationDays: z.number().int().min(0).max(365).optional(),
 });
 
 router.post("/:taskId/approvals", requireAuth, requireWorkspaceRole(["admin", "editor", "executor"]), async (req: AuthRequest, res) => {
@@ -1250,7 +1267,52 @@ router.post("/:taskId/approvals", requireAuth, requireWorkspaceRole(["admin", "e
     return;
   }
 
-  const result = await addApprover(workspaceId, taskId, parsed.data);
+  const result = await addApprover(workspaceId, taskId, parsed.data, req.user!.userId);
+  res.status(result.status).json(result.body);
+});
+
+// ── Aprovação + desdobramento ("criar demais formatos") ──────────────────────
+
+router.get("/:taskId/linked", requireAuth, requireWorkspaceRole(["admin", "editor", "executor"]), async (req: AuthRequest, res) => {
+  const { workspaceId, taskId } = req.params as { workspaceId: string; taskId: string };
+  const result = await getLinkedInfo(workspaceId, taskId, req.user!.userId);
+  res.status(result.status).json(result.body);
+});
+
+const linkedDaysSchema = z.object({
+  approvalDays: z.number().int().min(0).max(365).optional(),
+  unfoldingDays: z.number().int().min(0).max(365).optional(),
+});
+
+router.patch("/:taskId/linked-days", requireAuth, requireWorkspaceRole(["admin", "editor", "executor"]), async (req: AuthRequest, res) => {
+  const { workspaceId, taskId } = req.params as { workspaceId: string; taskId: string };
+  const parsed = linkedDaysSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Validation error", message: parsed.error.message });
+    return;
+  }
+  const result = await setLinkedDays(workspaceId, taskId, req.user!.userId, parsed.data);
+  res.status(result.status).json(result.body);
+});
+
+const createUnfoldingSchema = z.object({
+  activationDays: z.number().int().min(0).max(365).optional(),
+});
+
+router.post("/:taskId/unfolding", requireAuth, requireWorkspaceRole(["admin", "editor", "executor"]), async (req: AuthRequest, res) => {
+  const { workspaceId, taskId } = req.params as { workspaceId: string; taskId: string };
+  const parsed = createUnfoldingSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: "Validation error", message: parsed.error.message });
+    return;
+  }
+  const result = await createUnfolding(workspaceId, taskId, req.user!.userId, parsed.data, req.user?.source ?? null);
+  res.status(result.status).json(result.body);
+});
+
+router.delete("/:taskId/unfolding", requireAuth, requireWorkspaceRole(["admin", "editor", "executor"]), async (req: AuthRequest, res) => {
+  const { workspaceId, taskId } = req.params as { workspaceId: string; taskId: string };
+  const result = await deleteUnfolding(workspaceId, taskId);
   res.status(result.status).json(result.body);
 });
 

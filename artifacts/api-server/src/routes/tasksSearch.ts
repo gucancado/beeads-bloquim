@@ -2,6 +2,7 @@ import { Router, IRouter } from "express";
 import { db } from "@workspace/db";
 import { tasks, maps, workspaces, workspaceMembers, users } from "@workspace/db/schema";
 import { eq, and, or, ilike, inArray, isNull, desc, not } from "drizzle-orm";
+import { notLinkedDraft } from "../lib/linkedFilters";
 import { requireAuth, AuthRequest } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -92,7 +93,7 @@ router.get("/search", requireAuth, async (req: AuthRequest, res) => {
       and(
         ownershipFilter,
         or(ilike(tasks.title, pattern), ilike(tasks.description, pattern)),
-        not(and(eq(tasks.isApprovalTask, true), eq(tasks.status, "draft"))),
+        notLinkedDraft(),
         statusFilter.length > 0
           ? inArray(tasks.status, statusFilter as ("pending" | "in_progress" | "completed" | "blocked" | "draft")[])
           : undefined,
