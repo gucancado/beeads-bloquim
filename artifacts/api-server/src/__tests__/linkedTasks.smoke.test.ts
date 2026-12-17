@@ -3,10 +3,9 @@ import { registerAndLogin, deleteUser, deleteWorkspaces } from "./helpers";
 
 /**
  * Aprovação + desdobramento ("criar demais formatos") + modalidade
- * "ativação + dias". Exige o trigger da migration 0042 aplicado no banco de
- * teste (drizzle-kit push não cria trigger):
- *   node applysql lib/db/drizzle/0042_activation_and_unfolding.sql
- *   node applysql lib/db/drizzle/0043_activation_clear_due.sql
+ * "ativação + dias". Exige o trigger `tasks_activation_due` no banco de teste
+ * (drizzle-kit push não cria trigger):
+ *   DATABASE_URL=... node lib/db/scripts/apply-triggers.mjs
  */
 
 function todayBRT(): string {
