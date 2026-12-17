@@ -58,6 +58,11 @@ jobs:
         working-directory: lib/db
         run: node node_modules/drizzle-kit/bin.cjs push --config ./drizzle.config.ts --force
 
+      - name: Apply DB triggers
+        # drizzle-kit push does not create triggers; without this the
+        # "ativação + dias" due dates are never computed.
+        run: node lib/db/scripts/apply-triggers.mjs
+
       - name: Build api-server
         run: pnpm --filter @workspace/api-server run build
 
