@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@beeads/ui";
 import { PhoneInput } from "./PhoneInput";
+import { ChangePasswordSection } from "./ChangePasswordSection";
 import { useAvatarUpload } from "@workspace/object-storage-web";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -264,6 +265,15 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
               E-mail
             </label>
             <p className="text-base text-muted-foreground">{user?.email}</p>
+          </div>
+
+          {/* Senha */}
+          <div>
+            <label className="text-xs font-semibold text-muted-foreground tracking-wider mb-2 block lowercase">
+              Senha
+            </label>
+            {/* `key` zera o que foi digitado sempre que o perfil fecha. */}
+            <ChangePasswordSection key={open ? "aberto" : "fechado"} email={user?.email} />
           </div>
 
           {/* WhatsApp */}

@@ -260,6 +260,7 @@ Desde 2026-12-14. Serviço central: `services/linkedTasksService.ts`; regra de s
 | POST | /api/auth/logout | Logout |
 | GET | /api/auth/me | Usuário atual |
 | PATCH | /api/auth/me | Atualizar perfil (nome, avatar) |
+| POST | /api/auth/me/password | Trocar a própria senha (body `{ currentPassword, newPassword }`) |
 | GET | /api/auth/me/workspaces | Workspaces do usuário |
 
 ### Workspaces
@@ -424,6 +425,15 @@ router.get("/", requireAuth, async (req: AuthRequest, res) => {
 - Backend aceita cookie `token` (primário) ou header `Authorization: Bearer` (compatibilidade legada)
 - `requireAuth` middleware extrai userId do cookie/header e anexa em `req.userId`
 - `requireWorkspaceRole(["admin", "editor"])` verifica papel no workspace
+
+### Troca de senha
+Desde 2026-12-30. `POST /api/auth/me/password` (`routes/auth.ts`), tela em `components/profile/ChangePasswordSection.tsx` (perfil → senha), regras e mensagens em `lib/passwordChange.ts` (+ teste), hook `useChangePassword` em `hooks/useProfile.ts`.
+- Exige a senha atual, mesmo com sessão válida. Senha nova: 8 caracteres no mínimo, 72 bytes no máximo (o bcrypt corta o resto em silêncio), diferente da atual. As mesmas regras rodam na tela e no servidor.
+- Respostas: `200 { success: true }`; `400` com `error` = `validation_error` | `password_too_short` | `password_too_long` | `same_password`; `403 invalid_current_password` (**não 401**: 401 quer dizer "sem sessão" para os apps do SSO); `429` depois de 5 senhas atuais erradas em 15 min, **por usuário** (`passwordChangeLimiter`, roda depois do `requireAuth`).
+- A senha é a mesma do SSO: vale para o painel e os demais apps que confiam no cookie do Bloquim.
+- **Trocar a senha não derruba sessões já abertas** (nem a atual, nem as de outros aparelhos): o JWT é sem estado, dura 7 dias e é validado localmente por cada app. Derrubar sessões pediria uma marca de "senha trocada em" conferida em todos os apps do SSO.
+- Nada de senha em log: o `requestLogger` não registra corpo e as mensagens de erro da rota são fixas (não repassam o texto do Zod). Manter assim.
+- Não existe "esqueci minha senha" (não há envio de e-mail no app). Quem perde a senha depende de alguém gravar um hash novo no banco.
 
 ### Proxy de Rotas (Coolify)
 - `/api/*` → `bloquim-api` (Express, porta `API_PORT`)

@@ -6,7 +6,7 @@ import { users, workspaces, workspaceMembers } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import { requireAuth, signToken, AuthRequest } from "../middlewares/auth";
 import { logger } from "../lib/logger";
-import { loginLimiter, registerLimiter } from "../middlewares/rateLimit";
+import { loginLimiter, passwordChangeLimiter, registerLimiter } from "../middlewares/rateLimit";
 import { z } from "zod";
 import {
   sanitizeFilename,
@@ -219,6 +219,86 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res) => {
     classes: updated.classes,
     pronouns: updated.pronouns,
   });
+});
+
+// ---------------------------------------------------------------------------
+// Troca de senha pelo próprio usuário. Exige a senha atual, mesmo com sessão
+// válida: sessão aberta em computador alheio não basta para tomar a conta.
+// Nada daqui vai para log: o requestLogger não registra corpo e as mensagens
+// de erro são fixas (nunca o texto do Zod, que poderia ecoar o valor enviado).
+//
+// A sessão atual continua valendo. As outras sessões da conta também: o JWT
+// é sem estado (7 dias) e validado localmente pelo painel e pelos demais apps
+// do SSO, então não há como derrubá-las daqui.
+// ---------------------------------------------------------------------------
+
+const PASSWORD_MIN_LENGTH = 8;
+/** bcrypt só considera os primeiros 72 bytes; acima disso a senha seria cortada em silêncio. */
+const PASSWORD_MAX_BYTES = 72;
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string(),
+});
+
+router.post("/me/password", requireAuth, passwordChangeLimiter, async (req: AuthRequest, res) => {
+  const parsed = changePasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: "validation_error",
+      message: "currentPassword and newPassword are required",
+    });
+    return;
+  }
+
+  const { currentPassword, newPassword } = parsed.data;
+
+  if (newPassword.length < PASSWORD_MIN_LENGTH) {
+    res.status(400).json({
+      error: "password_too_short",
+      message: `New password must have at least ${PASSWORD_MIN_LENGTH} characters`,
+    });
+    return;
+  }
+  if (Buffer.byteLength(newPassword, "utf8") > PASSWORD_MAX_BYTES) {
+    res.status(400).json({
+      error: "password_too_long",
+      message: `New password must have at most ${PASSWORD_MAX_BYTES} bytes`,
+    });
+    return;
+  }
+
+  const userId = req.user!.userId;
+  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!user) {
+    res.status(404).json({ error: "Not found", message: "User not found" });
+    return;
+  }
+
+  // 403 e não 401: 401 significa "sem sessão" para os clientes do SSO.
+  const valid = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!valid) {
+    log.warn({ userId }, "troca de senha recusada: senha atual incorreta");
+    res.status(403).json({
+      error: "invalid_current_password",
+      message: "Current password is incorrect",
+    });
+    return;
+  }
+
+  if (await bcrypt.compare(newPassword, user.passwordHash)) {
+    res.status(400).json({
+      error: "same_password",
+      message: "New password must be different from the current one",
+    });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  await db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+
+  log.info({ userId }, "senha trocada pelo usuário");
+  res.json({ success: true });
 });
 
 // ---------------------------------------------------------------------------
