@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UserClass, UserPronouns } from "@workspace/api-client-react";
+import { PasswordChangeRequestError } from "@/lib/passwordChange";
 
 const customFetch = (url: string, options?: RequestInit) => {
   return fetch(url, {
@@ -70,5 +71,36 @@ export function useUpdateMe() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: meKey });
     },
+  });
+}
+
+interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
+
+/**
+ * Troca a senha do usuário logado. O erro carrega só status e código do
+ * servidor (`PasswordChangeRequestError`) — nada do que foi digitado — e quem
+ * chama mostra a mensagem com `passwordChangeError`.
+ */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: async (payload: ChangePasswordPayload) => {
+      const res = await customFetch("/api/auth/me/password", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        throw new PasswordChangeRequestError(
+          res.status,
+          typeof body?.error === "string" ? body.error : null,
+        );
+      }
+    },
+    // Sem isto, o fallback global do App.tsx mostraria um segundo aviso; a
+    // seção de senha já mostra o erro no próprio campo.
+    onError: () => {},
   });
 }
